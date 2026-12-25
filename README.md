@@ -68,12 +68,17 @@ The proposal is computed in ten steps (details and every number in [ADR 0002](do
    hops): a GGUF quantization of `Qwen/Qwen3-32B` is the same model as `Qwen/Qwen3-32B`, a fine-tune is a relative.
 2. **Hard filters.** Speech and embedding models, base models, merges, too small a context, models rated "not good"
    for this set of use cases are dropped.
-3. **Memory.** Weights + KV cache of the context (from the architecture when known) + compute buffers must fit into
-   85 % of the GPU memory (or the RAM on a CPU machine). The fallback may use what the main model leaves on the GPU plus
-   the RAM.
-4. **Speed.** Tokens per second are estimated from the memory bandwidth and the active parameters (MoE models count
-   only their active experts), calibrated with speeds measured on this machine. Below 5 tok/s a model is out; below 8 it
-   loses points.
+3. **Memory.** Weights + KV cache of the context + compute buffers must fit into 85 % of the GPU memory (or the RAM
+   on a CPU machine). The architecture decides ([ADR 0013](docs/adr/0013-architecture-aware-fit-and-speed.md)): every
+   expert of a MoE is resident; only attention layers hold a KV cache (hybrid linear-attention/Mamba models need far
+   less), MLA keeps one small latent per layer, sliding-window layers are capped at the window; vision projectors and
+   MTP heads add memory. The fallback may use what the main model leaves on the GPU plus the RAM.
+4. **Speed.** Tokens per second follow the bytes a token reads over the memory bandwidth: the active weights (a MoE
+   reads only its picked experts, attention and shared parts) plus the KV cache, with experts that do not fit the GPU
+   offloaded to RAM first, extra costs for GPU/CPU and multi-GPU splits and MoE routing. A model whose active size
+   nothing tells gets *no* number (speed unknown) instead of a guess. The rules are checked against 18 recorded
+   llama.cpp measurements (median error ×1.13, worst ×1.44) and calibrated per architecture with speeds measured on
+   this machine. Below 5 tok/s a model is out; below 8 it loses points.
 5. **Evidence.** Benchmark values are looked up by evidence tier: the model itself (direct, 100 %), its base model
    (60 %), another variant (55 %), another size of the same line (22-40 %), self-reported by the vendor (at most 40 %).
    Old leaderboards are capped and lose 12 % per newer generation of the family.

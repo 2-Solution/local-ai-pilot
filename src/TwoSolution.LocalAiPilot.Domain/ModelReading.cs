@@ -123,20 +123,19 @@ public static class ModelReading
         return a.Success ? D(a.Groups[1].Value) : null;
     }
 
-    /// <summary>Active parameters of a catalog entry: name and card, else a repository of its lineage that names them
-    /// ('Qwen/Qwen3-30B-A3B' behind a fine-tune). Scenario comparison, ADR 0009: a MoE whose active share is unknown
-    /// has no speed estimate and slipped past the speed gate.</summary>
+    /// <summary>Active parameters of a MoE catalog entry (null for a dense model or when unknown): name and card, the
+    /// config's dimensions or expert ratio, a lineage repository's name (ADR 0013, Shapes).</summary>
     public static double? ActiveOf(GalleryModel m, double? total = null, string? name = null)
+        => Shapes.Of(m, total, name) is { IsMoe: true } s ? s.ActiveB : null;
+
+    /// <summary>Active parameters a repository of the lineage names ('Qwen/Qwen3-30B-A3B' behind a fine-tune).</summary>
+    public static double? ActiveFromLineage(GalleryModel m)
     {
-        if (ActiveParams(name ?? m.Name, m.Description, total) is { } a) return a;
         foreach (var repo in m.Lineage.Select(l => l.Repository).Concat(m.Repositories ?? []))
         {
             var r = ActiveName.Match(repo.Split('/')[^1]);
             if (r.Success) return D(r.Groups[1].Value);
         }
-        // the config's experts: attention and shared parts (about a tenth) plus the routed share of the rest
-        if (m.Architecture is { Experts: > 0 and var e, ActiveExperts: > 0 and var k } && (total ?? SizeParams(m.Name, m.Description)) is { } t)
-            return Math.Round(t * (MoeSharedShare + (1 - MoeSharedShare) * Math.Min(1.0, (double)k / e)), 1, MidpointRounding.ToEven);
         return null;
     }
 

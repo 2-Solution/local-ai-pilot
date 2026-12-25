@@ -64,7 +64,25 @@ public sealed record ArchitectureInfo(
     /// <summary>Routed experts of a mixture of experts; 0 = a dense model; absent = not known.</summary>
     [property: JsonPropertyName("experts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Experts = null,
     /// <summary>Experts used per token.</summary>
-    [property: JsonPropertyName("activeExperts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ActiveExperts = null);
+    [property: JsonPropertyName("activeExperts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ActiveExperts = null,
+    /// <summary>The model's dimensions from config.json (active parameters of a MoE, MLA, MTP heads).</summary>
+    [property: JsonPropertyName("dims"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ArchitectureDims? Dims = null);
+
+/// <summary>Dimensions from config.json: hidden size, the FFN sizes (dense, per routed expert, shared experts), the
+/// vocabulary, MLA's compressed KV (kv_lora_rank + qk_rope_head_dim), MTP heads and the model type.</summary>
+public sealed record ArchitectureDims(
+    [property: JsonPropertyName("hiddenSize"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? HiddenSize = null,
+    [property: JsonPropertyName("intermediateSize"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? IntermediateSize = null,
+    [property: JsonPropertyName("moeIntermediateSize"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MoeIntermediateSize = null,
+    [property: JsonPropertyName("sharedIntermediateSize"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? SharedIntermediateSize = null,
+    [property: JsonPropertyName("vocabSize"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? VocabSize = null,
+    [property: JsonPropertyName("kvLoraRank"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? KvLoraRank = null,
+    [property: JsonPropertyName("qkRopeHeadDim"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? QkRopeHeadDim = null,
+    [property: JsonPropertyName("mtpLayers"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? MtpLayers = null,
+    [property: JsonPropertyName("denseLayers"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? DenseLayers = null,
+    [property: JsonPropertyName("modelType"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ModelType = null,
+    /// <summary>All layers; `layers` of the architecture counts only those that hold a KV cache (hybrid models).</summary>
+    [property: JsonPropertyName("totalLayers"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TotalLayers = null);
 
 /// <summary>A base model of a repository and how it derives (quantized, finetune, adapter, merge).</summary>
 public sealed record BaseModelRef(
@@ -92,7 +110,9 @@ public sealed record HardwareInfo(
     [property: JsonPropertyName("gpu"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Gpu = null,
     [property: JsonPropertyName("vramGb"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? VramGb = null,
     [property: JsonPropertyName("ramGb"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? RamGb = null,
-    [property: JsonPropertyName("bandwidthGbs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? BandwidthGbs = null);
+    [property: JsonPropertyName("bandwidthGbs"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? BandwidthGbs = null,
+    /// <summary>GPUs of this kind the measurement used (a layer split over several); vramGb is their sum.</summary>
+    [property: JsonPropertyName("count"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Count = null);
 
 /// <summary>measurement: GET {base}/measurements -> a speed measurement on given hardware.</summary>
 public sealed record MeasurementEntry(

@@ -287,8 +287,12 @@ public sealed class ScenarioHarness
         return outp;
     }
 
+    /// <summary>Speed estimates off by more than ×2 against a real measurement, or without a number (ADR 0013).</summary>
+    public static IReadOnlyList<MeasuredSpeed> SpeedMisjudged(IReadOnlyList<MeasuredSpeed> speed)
+        => [.. speed.Where(r => r.Ratio is not { } q || q > 2 || q < 0.5)];
+
     public static string Report(IReadOnlyList<(string Label, IReadOnlyList<Outcome> O)> stages, string fixes, BenchmarkBook? book,
-                                IReadOnlyList<string>? overruled = null)
+                                IReadOnlyList<string>? overruled = null, IReadOnlyList<MeasuredSpeed>? speed = null)
     {
         static string Cases(IReadOnlyList<string> c) => c.Count == 0 ? "(none)" : string.Join("+", c);
         static string F(double? v) => v is null ? "–" : v.Value.ToString("0", CultureInfo.InvariantCulture);
@@ -312,7 +316,24 @@ public sealed class ScenarioHarness
         sb.AppendLine(Row("mean overlap@5", o => o.Average(x => x.Overlap5).ToString("0.00", CultureInfo.InvariantCulture)));
         sb.AppendLine(Row("main backed by a benchmark", o => o.Count(x => x.Evidence).ToString(CultureInfo.InvariantCulture)));
         sb.AppendLine(Row("fallback proposed / with a problem", o => $"{o.Count(x => x.Fallback is not null)} / {o.Count(x => x.FallbackProblem is not null)}"));
+        if (speed is not null) sb.AppendLine($"| speed checks against real measurements: misjudged (off by more than ×2, gross outlier) | {string.Join(" | ", stages.Select((_, i) => i == stages.Count - 1 ? $"**{SpeedMisjudged(speed).Count}** of {speed.Count}" : "–"))} |");
         sb.AppendLine();
+        if (speed is not null)
+        {
+            // architecture-aware speed (ADR 0013): every estimate against a recorded real measurement
+            sb.AppendLine("## Speed against real measurements");
+            sb.AppendLine();
+            sb.AppendLine("llama-bench decode speeds from the llama.cpp performance discussions (`tests/Scenarios/recorded/measurements-llamacpp.json`, one link and date per row), each model's config.json run through the real parsing, shape, memory and speed rules (ADR 0013). Off by more than ×2 counts as a gross outlier; the unit tests require 0.6–1.6.");
+            sb.AppendLine();
+            sb.AppendLine("| model | architecture | hardware | measured tok/s | estimated tok/s | estimate / measured | source |");
+            sb.AppendLine("|---|---|---|---|---|---|---|");
+            foreach (var r in speed)
+                sb.AppendLine($"| {r.Entry.Model} | {r.Shape.Kind}{(r.Shape.Traits.Count > 0 ? " (" + string.Join(", ", r.Shape.Traits) + ")" : "")} | {r.Hardware} | {r.Entry.TokPerSec:0.0} | {F(r.Estimate)} | {(r.Ratio is { } q ? q.ToString("0.00", CultureInfo.InvariantCulture) : "–")} | [{r.Entry.MeasuredAt}]({r.Entry.SourceUrl}) |");
+            var logs = speed.Where(r => r.Ratio is > 0).Select(r => Math.Abs(Math.Log(r.Ratio!.Value))).OrderBy(x => x).ToList();
+            if (logs.Count > 0)
+                sb.AppendLine($"\nMedian |log(estimate / measured)| {logs[logs.Count / 2]:0.00} (×{Math.Exp(logs[logs.Count / 2]):0.00}); worst ×{Math.Exp(logs[^1]):0.00}.");
+            sb.AppendLine();
+        }
         // the consensus check (ADR 0012): every value it excluded or downweighted, so the rule can be seen not to drop legitimate data
         sb.AppendLine("## Values excluded by consensus");
         sb.AppendLine();

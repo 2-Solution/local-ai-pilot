@@ -46,11 +46,13 @@ public static class GpuBandwidth
 
     static readonly IReadOnlyList<(Regex Pattern, double Gbs)> Table =
     [
-        (R(@"RTX PRO 6000 Blackwell"), 1792), (R(@"RTX 5090"), 1792), (R(@"RTX 5080"), 960), (R(@"RTX 4090"), 1008), (R(@"RTX 4080"), 717),
-        (R(@"RTX 3090"), 936), (R(@"RTX 6000 Ada"), 960), (R(@"L40S?\b"), 864), (R(@"L4\b"), 300), (R(@"A6000"), 768), (R(@"A40\b"), 696),
+        (R(@"RTX PRO 6000 Blackwell"), 1792), (R(@"RTX 5090"), 1792), (R(@"RTX 5080"), 960), (R(@"RTX 5070 Ti"), 896), (R(@"RTX 5070"), 672), (R(@"RTX 5060 Ti"), 448), (R(@"RTX 5060"), 448),
+        (R(@"RTX 4090"), 1008), (R(@"RTX 4080 SUPER"), 736), (R(@"RTX 4080"), 717), (R(@"RTX 4070 Ti SUPER"), 672), (R(@"RTX 4070"), 504),
+        (R(@"RTX 4060 Ti"), 288), (R(@"RTX 4060"), 272),
+        (R(@"RTX PRO 4500 Blackwell"), 896), (R(@"RTX 3090"), 936), (R(@"RTX 3080 Ti"), 912), (R(@"RTX 3080"), 760), (R(@"RTX 3070"), 448), (R(@"RTX 3060 Ti"), 448), (R(@"RTX 3060"), 360), (R(@"RTX 6000 Ada"), 960), (R(@"L40S?\b"), 864), (R(@"L4\b"), 300), (R(@"A6000"), 768), (R(@"A40\b"), 696),
         (R(@"GB300|B300"), 8000), (R(@"GB200|B200"), 8000), (R(@"H200"), 4800), (R(@"GH200"), 4000), (R(@"H100.*(PCIe|NVL)"), 2000), (R(@"H100"), 3350),
         (R(@"A100.*80"), 2039), (R(@"A100"), 1555), (R(@"V100"), 900), (R(@"GB10\b"), 273),
-        (R(@"MI355X?"), 8000), (R(@"MI325X"), 6000), (R(@"MI300X"), 5300), (R(@"MI300A"), 5300), (R(@"MI250X?"), 3277), (R(@"MI210"), 1638),
+        (R(@"MI355X?"), 8000), (R(@"MI325X"), 6000), (R(@"MI300X"), 5300), (R(@"MI300A"), 5300), (R(@"MI250X?"), 3277), (R(@"MI210"), 1638), (R(@"MI100"), 1229),
         (R(@"RX 7900 XTX"), 960), (R(@"RX 7900 XT\b"), 800), (R(@"W7900"), 864), (R(@"Max\+? ?395|Strix Halo"), 256),
     ];
 
@@ -81,6 +83,8 @@ public static class FitBand
 public static class SpeedConfidence
 {
     public const string MeasuredLocal = "measured_local", Calibrated = "calibrated", Estimated = "estimated";
+    /// <summary>The architecture does not tell the active parameters: no number, never a speed advantage (ADR 0013).</summary>
+    public const string Unknown = "unknown";
 }
 
 /// <summary>Memory and speed of a model on this machine (steps 3 and 4 of the pipeline, ADR 0002).</summary>
@@ -119,8 +123,9 @@ public static class Memory
         return R1(ctx / 1024.0 * KvGbPer1KUnknown * kvBytes / KvBytesF16);
     }
 
-    /// <summary>The weights in GB: the catalog's size field, the card's download size, else the parameters at the
-    /// quantization's bytes per weight.</summary>
+    /// <summary>The weights in GB: the catalog's size field, the card's download size (both cover every file), else the
+    /// parameters at the quantization's bytes per weight - all experts of a MoE are resident - plus a vision/audio
+    /// projector and an MTP/draft file the entry ships (ADR 0013).</summary>
     public static double? WeightsGb(GalleryModel m)
     {
         var gb = ModelReading.SizeBytes(m) ?? ModelReading.SizeDescription(m);
@@ -128,6 +133,8 @@ public static class Memory
         {
             var b = ModelReading.SizeParams(m.Name, m.Description);
             gb = b is { } p ? R1(p * Quantization.Of(m).BytesPerParam) : null;
+            if (gb is { } w)
+                gb = R1(w + (Shapes.HasProjector(m) ? Shapes.ProjectorGb : 0) + (Shapes.HasDraft(m) ? w * Shapes.DraftShare : 0));
         }
         return gb;
     }
@@ -187,24 +194,67 @@ public static class Memory
         return new Placement(g, R1(Math.Max(0, gb.Value - g)));
     }
 
-    // speed (step 4): a dense token reads the active weights once: bytes / (0.96 x bandwidth) + 2.4 ms; from RAM a MoE
-    // expert reads 0.43 of the RAM bandwidth, whole dense layers 0.30; a GPU/CPU split adds 3 ms per token
+    // speed (step 4, ADR 0013): a token reads the active weights once (a MoE: the routed experts it picks plus the shared
+    // experts, attention and embeddings) and the KV cache filled so far: bytes / (0.96 x bandwidth) + 2.4 ms; from RAM a
+    // MoE expert reads 0.43 of the RAM bandwidth, whole dense layers 0.30; a GPU/CPU split adds 3 ms per token, every
+    // further GPU of a layer split 0.5 ms, every MoE layer 0.05 ms of routing work
     public const double GpuEfficiency = 0.96, RamExpertShare = 0.43, RamLayerShare = 0.30;
-    public const double TokenOverheadMs = 2.4, SplitOverheadMs = 3.0;
+    public const double TokenOverheadMs = 2.4, SplitOverheadMs = 3.0, GpuHopMs = 0.5, MoeRoutingMs = 0.05;
     public const double MinTokS = 5, SoftTokS = 8;
+    /// <summary>The KV cache a token reads in a working chat: the cache of this many tokens.</summary>
+    public const int KvReadContext = 4096;
 
-    /// <summary>Decode speed in tokens/s; null when the active parameters are unknown.</summary>
+    /// <summary>Single-stream decode efficiency of a backend against llama.cpp (1.0): plain transformers reads the
+    /// weights about half as fast; unknown backends count as llama.cpp.</summary>
+    public static double BackendFactor(string? backend)
+        => (backend ?? "").Contains("transformers", StringComparison.OrdinalIgnoreCase) ? 0.5 : 1.0;
+
+    /// <summary>Decode speed in tokens/s of a dense model with `activeB` active parameters (kept for callers that know
+    /// only the count); null when unknown.</summary>
     public static double? TokensPerSecond(double? activeB, Placement? pl, MachineTier? t, bool moe = false, double bytesPerParam = ModelReading.BytesPerParam)
+        => activeB is > 0
+            ? TokensPerSecond(new ModelShape(moe ? ArchitectureKind.Moe : ArchitectureKind.Dense, [], activeB, activeB, null, null, 0, "count"), pl, t, bytesPerParam)
+            : null;
+
+    /// <summary>Decode speed in tokens/s from the model's shape (ADR 0013); null when the active parameters are unknown -
+    /// an unknown architecture gets no made-up number. `kvReadGb` is the KV cache a token reads (0 for a short prompt).
+    /// A MoE whose experts do not all fit the GPU keeps routed experts in RAM first (llama.cpp --n-cpu-moe): per token
+    /// only the picked experts' share of them is read from RAM.</summary>
+    public static double? TokensPerSecond(ModelShape s, Placement? pl, MachineTier? t, double bytesPerParam = ModelReading.BytesPerParam,
+                                          double kvReadGb = 0, string? backend = null)
     {
-        if (activeB is not > 0 || pl is null) return null;
+        if (!s.SpeedKnown || pl is null) return null;
         var total = pl.GpuGb + pl.RamGb;
         var share = total > 0 ? pl.RamGb / total : 1.0;
-        var gb = activeB.Value * bytesPerParam;
-        var gpuBw = t?.GpuBwGbs ?? MachineTier.DefaultGpuBw;
-        var ramBw = (t?.RamBwGbs ?? MachineTier.DefaultRamBw) * (moe ? RamExpertShare : RamLayerShare);
-        var ms = gb * (1 - share) / (GpuEfficiency * gpuBw) * 1000 + gb * share / ramBw * 1000 + TokenOverheadMs
-                 + (share > 0 && share < 1 ? SplitOverheadMs : 0);
-        return R1(1000 / ms);
+        var activeGb = s.ActiveB!.Value * bytesPerParam;
+        var gpuBw = (t?.GpuBwGbs ?? MachineTier.DefaultGpuBw) * GpuEfficiency;
+        var ramBw = t?.RamBwGbs ?? MachineTier.DefaultRamBw;
+        double gpuRead, expertRam = 0, layerRam;
+        if (s.IsMoe && pl.GpuGb <= 0) { expertRam = activeGb; layerRam = 0; }    // CPU only: the MoE rule of ADR 0002
+        else if (s.IsMoe && s.RoutedTotalB is > 0 && s.RoutedActiveB is { } ra && pl.RamGb > 0)
+        {
+            var routedGb = s.RoutedTotalB.Value * bytesPerParam;
+            var inRam = Math.Min(1.0, pl.RamGb / routedGb);
+            expertRam = ra * bytesPerParam * inRam;
+            // what RAM holds beyond the routed experts is the rest of the model (attention, shared experts, embeddings)
+            var spill = pl.RamGb > routedGb ? Math.Min(1.0, (pl.RamGb - routedGb) / Math.Max(1e-9, total - routedGb)) : 0;
+            layerRam = Math.Max(0, activeGb - ra * bytesPerParam) * spill;
+        }
+        else if (s.IsMoe) { expertRam = activeGb * share; layerRam = 0; }
+        else layerRam = activeGb * share;
+        gpuRead = Math.Max(0, activeGb - expertRam - layerRam) + kvReadGb * (1 - share);
+        var ms = gpuRead / gpuBw * 1000 + expertRam / (ramBw * RamExpertShare) * 1000 + (layerRam + kvReadGb * share) / (ramBw * RamLayerShare) * 1000
+                 + TokenOverheadMs + (share > 0 && share < 1 ? SplitOverheadMs : 0) + GpuHopMs * Math.Max(0, GpusUsed(pl, t) - 1)
+                 + MoeRoutingMs * (s.IsMoe ? s.MoeLayers : 0);
+        return R1(1000 / ms * BackendFactor(backend));
+    }
+
+    /// <summary>The GPUs a layer split spreads `pl` over: its GPU part over the usable memory per card.</summary>
+    public static int GpusUsed(Placement pl, MachineTier? t)
+    {
+        if (t is not { Gpus: > 1 } || pl.GpuGb <= 0) return t is { Gpus: > 0 } && pl.GpuGb > 0 ? 1 : 0;
+        var per = t.VramGb / t.Gpus * MachineTier.GpuUse;
+        return per > 0 ? Math.Clamp((int)Math.Ceiling(pl.GpuGb / per - 1e-9), 1, t.Gpus) : 1;
     }
 
     /// <summary>The calibration ratio from own measurements: the median of measured / estimated over the models that
@@ -221,7 +271,7 @@ public static class Memory
     public static (double? TokS, string Confidence) JudgedSpeed(double? estimate, double? measured, double? ratio)
     {
         if (measured is > 0) return (R1(measured.Value), SpeedConfidence.MeasuredLocal);
-        if (estimate is null) return (null, SpeedConfidence.Estimated);
+        if (estimate is null) return (null, SpeedConfidence.Unknown);
         if (ratio is { } r) return (R1(estimate.Value * r), SpeedConfidence.Calibrated);
         return (estimate, SpeedConfidence.Estimated);
     }

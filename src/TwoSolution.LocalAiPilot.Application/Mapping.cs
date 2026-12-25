@@ -67,7 +67,11 @@ internal static class Mapping
 
     public static RepositoryInfo ToDomain(RepositoryData r) => new(r.Id,
         [.. (r.BaseModels ?? []).Select(b => (b.Repository, Lineage.RelationOf(b.Relation, b.Repository)))], r.CreatedAt,
-        r.Architecture is { } a ? new ModelArchitecture(a.Layers, a.KvHeads, a.HeadDim, a.SlidingWindow, a.SlidingShare, a.Experts, a.ActiveExperts) : null);
+        r.Architecture is { } a ? new ModelArchitecture(a.Layers, a.KvHeads, a.HeadDim, a.SlidingWindow, a.SlidingShare, a.Experts, a.ActiveExperts)
+        {
+            Dims = a.Dims is { } d ? new ModelDims(d.HiddenSize, d.IntermediateSize, d.MoeIntermediateSize, d.SharedIntermediateSize, d.VocabSize,
+                                                   d.KvLoraRank, d.QkRopeHeadDim, d.MtpLayers, d.DenseLayers, d.ModelType, d.TotalLayers) : null,
+        } : null);
 
     public static BenchmarkSource ToDomain(SourceInfo s, Weights w) => new(s.Id, s.Name, s.Url, s.License, s.AsOf, s.Frozen,
         s.Cap ?? w.CapOf(s.Id), s.Origin, w.SourceWeight(s.Origin, s.Weight), s.Attribution, s.Kind);

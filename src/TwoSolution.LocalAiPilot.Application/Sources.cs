@@ -106,7 +106,7 @@ internal static class SourceReader
             if (size.EndsWith(unit, StringComparison.Ordinal) && double.TryParse(size[..^unit.Length], NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
             { bytes = (long)(v * f); break; }
         var p = ModelReading.SizeParams(e.Name, e.Description);
-        var act = ModelReading.ActiveParams(e.Name, e.Description, p);
+        var act = ModelReading.ActiveOf(new GalleryModel(e.Name, e.Description ?? "", [.. e.Tags ?? []], "") { Files = [.. e.Files ?? []] }, p, e.Name);
         var quant = Quantization.Detect(e.Name, e.Files)?.Label;
         return new CatalogModel(e.Name, e.Name, Loader.HuggingFaceRepo(e.Urls.FirstOrDefault()), p, act, quant, bytes, e.ContextSize, e.License,
                                 e.Tags, e.Name, e.Urls.FirstOrDefault(), e.Description, e.Urls, e.Files, e.Backend);
@@ -121,12 +121,16 @@ internal static class SourceReader
             if (m is null) continue;
             var bases = (m.BaseModels ?? []).Select(b => new BaseModelData(b.Id, b.Relation ?? "")).ToList();
             if (m.BaseModel is { } bm && !bases.Any(b => string.Equals(b.Repository, bm, StringComparison.OrdinalIgnoreCase))) bases.Add(new BaseModelData(bm, ""));
-            var a = m.Architecture;
-            return new RepositoryData(m.Id, bases, m.ReleaseDate,
-                a is null ? null : new ArchitectureData(a.Layers, a.KvHeads, a.HeadDim, a.SlidingWindow, a.SlidingShare ?? 0, a.Experts, a.ActiveExperts));
+            return new RepositoryData(m.Id, bases, m.ReleaseDate, ToData(m.Architecture));
         }
         return null;
     }
+
+    /// <summary>A metadata source's architecture as the port's record.</summary>
+    internal static ArchitectureData? ToData(ArchitectureInfo? a)
+        => a is null ? null : new ArchitectureData(a.Layers, a.KvHeads, a.HeadDim, a.SlidingWindow, a.SlidingShare ?? 0, a.Experts, a.ActiveExperts,
+            a.Dims is { } d ? new DimsData(d.HiddenSize, d.IntermediateSize, d.MoeIntermediateSize, d.SharedIntermediateSize, d.VocabSize,
+                                           d.KvLoraRank, d.QkRopeHeadDim, d.MtpLayers, d.DenseLayers, d.ModelType, d.TotalLayers) : null);
 
     /// <summary>The aliases of every enabled mapping source (a failing one is skipped).</summary>
     public static async Task<ReferenceData> ReferencesAsync(ISourceRegistry r, CancellationToken ct)

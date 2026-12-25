@@ -55,6 +55,10 @@ public sealed record ScoringContext(IReadOnlyList<string> UseCases, BenchmarkBoo
                                     double? SpeedRatio = null, IReadOnlyDictionary<string, string>? ToolProbes = null, Weights? Weights = null)
 {
     public Weights W => Weights ?? Domain.Weights.Default;
+    /// <summary>Calibration ratios per architecture kind from own measurements (ADR 0013); SpeedRatio covers the rest.</summary>
+    public IReadOnlyDictionary<string, double>? SpeedRatios { get; init; }
+    /// <summary>The calibration ratio for a model of this kind: its kind's own, else the overall one.</summary>
+    public double? RatioFor(string kind) => SpeedRatios is not null && SpeedRatios.TryGetValue(kind, out var r) ? r : SpeedRatio;
     public static ScoringContext Heuristic(IReadOnlyList<string> cats) => new(cats);
     /// <summary>A snapshot with data exists: the benchmark rules apply.</summary>
     public bool BenchmarkMode => Book is { IsEmpty: false };

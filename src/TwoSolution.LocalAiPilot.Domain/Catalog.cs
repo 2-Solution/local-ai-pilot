@@ -25,7 +25,17 @@ public sealed record GalleryModel(string Name, string Description, IReadOnlyList
 /// window and the share of layers that use it; the routed experts (0 = dense, null = not known) and the experts used per
 /// token.</summary>
 public sealed record ModelArchitecture(int Layers, int KvHeads, int HeadDim, int? SlidingWindow = null, double SlidingShare = 0,
-                                       int? Experts = null, int? ActiveExperts = null);
+                                       int? Experts = null, int? ActiveExperts = null)
+{
+    /// <summary>The dimensions from config.json (active parameters of a MoE, MLA, MTP heads), when known.</summary>
+    public ModelDims? Dims { get; init; }
+}
+
+/// <summary>Dimensions from config.json: hidden size, FFN sizes (dense, per routed expert, shared), vocabulary, MLA's
+/// compressed KV (kv_lora_rank + qk_rope_head_dim), MTP heads, the leading dense layers of a MoE, the model type.</summary>
+public sealed record ModelDims(int? HiddenSize, int? IntermediateSize, int? MoeIntermediateSize, int? SharedIntermediateSize, int? VocabSize,
+                               int? KvLoraRank, int? QkRopeHeadDim, int? MtpLayers, int? DenseLayers, string? ModelType,
+                               int? TotalLayers = null);
 
 /// <summary>The use cases the admin picks (ADR 0002): id and the abilities each needs from a model.</summary>
 public static class UseCaseCatalog

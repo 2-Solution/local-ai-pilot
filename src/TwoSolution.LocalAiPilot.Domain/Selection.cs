@@ -98,12 +98,20 @@ public static class Selection
     public static IReadOnlyList<Candidate> Pareto(IReadOnlyList<Candidate> cands)
         => [.. cands.Where(x => x.Installed || x.FitAssumed || !cands.Any(y => !ReferenceEquals(x, y) && Dominates(y, x)))];
 
-    static (double? TokS, string Confidence) Speed(GalleryModel m, string name, double? activeB, Placement? pl, MachineTier t, bool moe, ScoringContext ctx)
+    /// <summary>The estimated decode speed of a catalog entry on this machine (ADR 0013): its shape, the quantization,
+    /// the KV cache of a working chat and the backend.</summary>
+    public static double? EstimateSpeed(GalleryModel m, ModelShape shape, Placement? pl, MachineTier t, ModelConfig? cfg = null)
     {
-        var est = Memory.TokensPerSecond(activeB, pl, t, moe, Quantization.Of(m).BytesPerParam);
+        var kv = Memory.KvGb(Memory.KvReadContext, m.Architecture, shape.ActiveB, cfg?.KvBytes ?? Memory.KvBytesF16);
+        return Memory.TokensPerSecond(shape, pl, t, Quantization.Of(m).BytesPerParam, kv, cfg?.Backend);
+    }
+
+    static (double? TokS, string Confidence) Speed(GalleryModel m, string name, ModelShape shape, Placement? pl, MachineTier t, ScoringContext ctx, ModelConfig? cfg = null)
+    {
+        var est = EstimateSpeed(m, shape, pl, t, cfg);
         RunStats? rs = null;
         ctx.RunStats?.TryGetValue(name, out rs);
-        return Memory.JudgedSpeed(est, rs?.TokS, ctx.SpeedRatio);
+        return Memory.JudgedSpeed(est, rs?.TokS, ctx.RatioFor(shape.Kind));
     }
 
     /// <summary>Main model candidates, best first.</summary>
@@ -137,11 +145,10 @@ public static class Selection
             var assumed = trusted.Contains(name) && ModelReading.AbilitiesUnknown(m);
             if (assumed) share = 1.0;                                     // the model that runs: unknown is not unfit
             var p = ModelReading.SizeParams(gname) ?? 0;
-            var act = ModelReading.ActiveOf(m, p > 0 ? p : null, gname);
-            var moe = act is not null || ModelReading.LooksLikeMoe(m);
-            double? activeB = act ?? (moe || p == 0 ? null : p);
+            var shape = Shapes.Of(m, p > 0 ? p : null, gname);
+            double? activeB = shape.ActiveB;
             var pl = Memory.Place(size, t);
-            var (tokS, conf) = Speed(m, name, activeB, pl, t, moe, ctx);
+            var (tokS, conf) = Speed(m, name, shape, pl, t, ctx, cfg);
             if (tokS is { } ts && ts < ctx.W.Ranking.MinTokPerSec && name != active) continue; // too slow to answer (the running one stays judged)
             seen.Add(name);
             var (fam, ver) = ModelReading.Generation(gname);
@@ -200,10 +207,9 @@ public static class Selection
             var desc = m.Description ?? "";
             var p = ModelReading.SizeParams(name, desc);
             if (p is null || p < FallbackMinParams || (mainParams > 0 && p <= mainParams)) continue;
-            var act = ModelReading.ActiveOf(m, p, name);
-            var moe = act is not null || ModelReading.LooksLikeMoe(m) || Moe.IsMatch(desc);
-            if (act is null && moe) continue;                        // a MoE that does not say how many are active
-            var activeB = act ?? p.Value;                            // dense: every parameter is active
+            var shape = Shapes.Of(m, p, name);
+            if (shape.ActiveB is not { } activeB || (!shape.IsMoe && Moe.IsMatch(desc) && m.Architecture?.Experts is null))
+                continue;                                            // a MoE that does not say how many are active
             var (q, note) = ModelReading.FallbackQuality(m);
             if (q < 0 && !trusted) continue;                         // nothing shows: large but possibly weak
             if (Lineage.IsMerge(m.Lineage)) continue;
@@ -215,7 +221,7 @@ public static class Selection
             var need = Memory.Footprint(m, null, null, context);
             if (need is null || need == 0 || need > budget) continue;
             var pl = Memory.Place(need, t, mainGb);
-            var (speed, conf) = Speed(m, name, activeB, pl, t, moe, ctx);
+            var (speed, conf) = Speed(m, name, shape, pl, t, ctx);
             if (speed is null || speed < ctx.W.Ranking.MinTokPerSec) continue;
             var share = trusted ? 1.0 : Capabilities.Fit(caps, cats, ctx.W);
             var tier = ModelReading.QualityTier(m);
@@ -256,24 +262,29 @@ public static class Selection
 
     /// <summary>The calibration ratio from the models that have a measured speed: measured / estimated with the model
     /// alone on this machine.</summary>
-    public static double? SpeedRatio(PlanInput i)
+    public static double? SpeedRatio(PlanInput i) => Memory.CalibrationRatio(SpeedPairs(i).Select(x => (x.Measured, x.Estimated)));
+
+    /// <summary>Calibration ratios per architecture kind (ADR 0013): a dense measurement says little about a MoE's routing
+    /// and expert reads, so every kind with own measurements gets its own ratio.</summary>
+    public static IReadOnlyDictionary<string, double> SpeedRatios(PlanInput i)
+        => SpeedPairs(i).GroupBy(x => x.Kind)
+                        .Select(g => (g.Key, Ratio: Memory.CalibrationRatio(g.Select(x => (x.Measured, x.Estimated)))))
+                        .Where(x => x.Ratio is not null).ToDictionary(x => x.Key, x => x.Ratio!.Value);
+
+    static IEnumerable<(string Kind, double Measured, double Estimated)> SpeedPairs(PlanInput i)
     {
-        if (i.RunStats is null) return null;
-        var pairs = new List<(double, double)>();
+        if (i.RunStats is null) yield break;
         foreach (var (name, rs) in i.RunStats)
         {
             if (rs.TokS is not > 0) continue;
             var m = i.Installed.Concat(i.Gallery).FirstOrDefault(x => x.Name == name && (x.Tags.Count > 0 || x.Description != ""))
                     ?? i.Gallery.FirstOrDefault(x => ModelReading.SameModel(x.Name, name));
             if (m is null) continue;
-            var p = ModelReading.SizeParams(m.Name, m.Description);
-            var act = ModelReading.ActiveOf(m, p);
-            var moe = act is not null || ModelReading.LooksLikeMoe(m);
+            var shape = Shapes.Of(m, ModelReading.SizeParams(m.Name, m.Description));
             var cfg = i.Configs is not null && i.Configs.TryGetValue(name, out var c) ? c : null;
-            var est = Memory.TokensPerSecond(act ?? (moe ? null : p), Memory.Place(Memory.Footprint(m, cfg, i.Tier), i.Tier), i.Tier, moe, Quantization.Of(m).BytesPerParam);
-            if (est is > 0) pairs.Add((rs.TokS.Value, est.Value));
+            var est = EstimateSpeed(m, shape, Memory.Place(Memory.Footprint(m, cfg, i.Tier), i.Tier), i.Tier, cfg);
+            if (est is > 0) yield return (shape.Kind, rs.TokS.Value, est.Value);
         }
-        return Memory.CalibrationRatio(pairs);
     }
 
     /// <summary>The proposal for the selected use cases.</summary>
@@ -285,7 +296,7 @@ public static class Selection
         var active = i.Active ?? new ActiveSetup(null, null);
         var v = Ratings.For(i.W.Signals.RatingVeto ? i.Ratings : (i.Ratings ?? []).Where(r => r.Verdict != "bad").ToList(), cats);
         var rk = i.W.Ranking;
-        var ctx = new ScoringContext(cats, i.Book, i.RunStats, i.Today, FamilyVersions(i.Gallery.Concat(i.Installed)), SpeedRatio(i), i.ToolProbes, i.W);
+        var ctx = new ScoringContext(cats, i.Book, i.RunStats, i.Today, FamilyVersions(i.Gallery.Concat(i.Installed)), SpeedRatio(i), i.ToolProbes, i.W) { SpeedRatios = SpeedRatios(i) };
         var onDisk = i.OnDisk is { Count: > 0 } ? i.OnDisk : [.. i.Installed.Select(m => m.Name).Where(n => !string.IsNullOrEmpty(n))];
         var am = active.Main;
         // without a catalog the installed models are the catalog (unknown is not unfit)

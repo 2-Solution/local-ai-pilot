@@ -16,6 +16,9 @@ public static class Quantization
     // order matters: the first pattern that matches a name or file name wins
     static readonly IReadOnlyList<(Regex Pattern, QuantInfo Info)> Table =
     [
+        // BitNet b1.58 (ternary weights trained as such, i2_s / tq1_0 / tq2_0 files): the model's own quality, about 2 bits
+        // per weight with the scales (ADR 0013)
+        (R("bitnet|b1[._]58|i2_s|tq1_0|tq2_0"), new("BitNet", 0.0, 0.26)),
         (R("iq1(_[a-z]+)?"), new("IQ1", 0.52, 0.22)),
         (R("iq2(_[a-z]+)?"), new("IQ2", 0.35, 0.29)),
         (R("q2_k(_[a-z]+)?|q2"), new("Q2_K", 0.25, 0.33)),

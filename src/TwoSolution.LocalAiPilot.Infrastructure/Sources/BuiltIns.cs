@@ -253,6 +253,7 @@ internal sealed class HuggingFaceConnector(ConnectorContext ctx, string? baseUrl
         if (cfg is null) return null;
         var c = cfg["text_config"] is JsonObject tc ? tc : cfg;
         var layers = I(c["num_hidden_layers"]);
+        var totalLayers = layers;
         var heads = I(c["num_attention_heads"]);
         var kv = I(c["num_key_value_heads"]) ?? heads;
         var hd = I(c["head_dim"]) ?? (I(c["hidden_size"]) is { } h && heads is > 0 ? h / heads : null);
@@ -274,8 +275,17 @@ internal sealed class HuggingFaceConnector(ConnectorContext ctx, string? baseUrl
         if (types is null && window is > 0 && c["use_sliding_window"] is JsonValue u && u.TryGetValue<bool>(out var use) && use) share = 1;
         var experts = I(c["num_local_experts"]) ?? I(c["num_experts"]) ?? I(c["n_routed_experts"]) ?? 0;
         var perToken = I(c["num_experts_per_tok"]) ?? I(c["num_experts_per_token"]) ?? I(c["moe_top_k"]);
+        var mla = I(c["kv_lora_rank"]);
+        // MLA (DeepSeek-style): one compressed latent of kv_lora_rank + qk_rope_head_dim per token and layer, shared by
+        // all heads - as 2 x 1 x hd with hd = half the latent
+        if (mla is > 0) { kv = 1; hd = Math.Max(1, (mla.Value + (I(c["qk_rope_head_dim"]) ?? 0) + 1) / 2); }
+        var shared = I(c["shared_expert_intermediate_size"])
+                     ?? ((I(c["n_shared_experts"]) ?? I(c["num_shared_experts"])) is > 0 and var ns && I(c["moe_intermediate_size"]) is { } mi ? ns * mi : null);
+        var dims = new ArchitectureDims(I(c["hidden_size"]), I(c["intermediate_size"]), I(c["moe_intermediate_size"]), shared, I(c["vocab_size"]),
+            mla, I(c["qk_rope_head_dim"]), I(c["num_nextn_predict_layers"]) ?? I(c["mtp_num_hidden_layers"]), I(c["first_k_dense_replace"]),
+            (c["model_type"] ?? cfg["model_type"]) is JsonValue mt && mt.TryGetValue<string>(out var t) ? t : null, totalLayers);
         return new ArchitectureInfo(layers.Value, kv.Value, hd.Value, window is > 0 ? window : null, share,
-                                    experts, experts > 0 ? perToken : null);
+                                    experts, experts > 0 ? perToken : null, dims);
     }
 
     /// <summary>Whether a layer type keeps a KV cache: attention does; linear attention, Mamba and conv layers do not.</summary>

@@ -209,6 +209,89 @@ components:
           - string
           description: Experts used per token.
           format: int32
+        dims:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/ArchitectureDims'
+    ArchitectureDims:
+      type: object
+      description: Dimensions from config.json (active parameters of a MoE, MLA, MTP heads).
+      properties:
+        hiddenSize:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        intermediateSize:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        moeIntermediateSize:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        sharedIntermediateSize:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        vocabSize:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        kvLoraRank:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        qkRopeHeadDim:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        mtpLayers:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        denseLayers:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        modelType:
+          type:
+          - 'null'
+          - string
+        totalLayers:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          description: All layers; `layers` counts only those that hold a KV cache (hybrid models).
+          format: int32
     BaseModelRef:
       required:
       - id
@@ -540,6 +623,14 @@ components:
           - number
           - string
           format: double
+        count:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          description: GPUs of this kind the measurement used (a layer split over several); vramGb is their sum.
+          format: int32
     MappingEntry:
       required:
       - name

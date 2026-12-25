@@ -38,7 +38,7 @@ public static class Explanation
         var p = ModelReading.SizeParams(name, desc) ?? ModelReading.SizeParams(m.Name, desc) ?? 0;
         var gb = Memory.Footprint(m, cfg, t);
         var (fam, ver) = ModelReading.Generation(name);
-        var act = ModelReading.ActiveParams(name, desc, p) ?? ModelReading.ActiveParams(m.Name, desc, p);
+        var act = ModelReading.ActiveOf(m, p > 0 ? p : null, name);
         return new ModelFacts(name, p, act ?? (p > 0 ? p : null), gb, ModelReading.Sorted(ModelReading.Abilities(m)), ModelReading.QualityTier(m),
                               fam, ver, t is not null && gb is not null ? Memory.Place(gb, t, mainGb) : null);
     }
