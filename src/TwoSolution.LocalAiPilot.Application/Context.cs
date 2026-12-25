@@ -86,6 +86,16 @@ internal static class Loader
         return refs.Apply(m with { Lineage = lineage, Architecture = Lineage.Architecture(lineage, Info), ReleaseDate = Lineage.ReleaseDate(lineage, Info) });
     }
 
+    /// <summary>The entry with the evidence of the capability sources that name it (by its name or a same-weights repository).</summary>
+    public static GalleryModel WithCapabilities(GalleryModel m, IReadOnlyDictionary<string, List<CapabilityEvidence>> caps)
+    {
+        if (caps.Count == 0) return m;
+        var keys = new[] { m.Name }.Concat(m.Lineage.Where(l => l.Relation is Relation.Self or Relation.Quantized or Relation.Override).Select(l => l.Repository))
+                                    .Select(ModelKey.Normalize).Where(k => k != "").Distinct();
+        var found = keys.SelectMany(k => caps.TryGetValue(k, out var l) ? l : []).ToList();
+        return found.Count == 0 ? m : m with { Capabilities = [.. m.Capabilities, .. found] };
+    }
+
     /// <summary>'https://huggingface.co/Qwen/Qwen3-8B' -> 'Qwen/Qwen3-8B'; 'hf://owner/repo' too; null for other hosts.</summary>
     public static string? HuggingFaceRepo(string? url)
     {
@@ -109,7 +119,8 @@ internal static class Loader
         var cloud = runtime.CloudModels;
         var meta = await ports.Store.LoadMetadataAsync(ct);
         var refs = await SourceReader.ReferencesAsync(ports.Sources, ct);
-        var gallery = catalog.Entries.Select(e => WithLineage(Mapping.ToDomain(e), meta, refs)).ToList();
+        var capSources = await SourceReader.CapabilitiesAsync(ports.Sources, ct);
+        var gallery = catalog.Entries.Select(e => WithCapabilities(WithLineage(Mapping.ToDomain(e), meta, refs), capSources)).ToList();
         var byName = gallery.GroupBy(g => g.Name).ToDictionary(g => g.Key, g => g.First());
         var installed = names.Where(n => !cloud.Contains(n))
                              .Select(n => byName.TryGetValue(n, out var g) ? g with { Installed = true } : GalleryModel.Named(n) with { Installed = true })

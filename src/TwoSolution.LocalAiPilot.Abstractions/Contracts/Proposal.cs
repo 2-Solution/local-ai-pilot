@@ -65,7 +65,8 @@ public sealed record FindingsData(string? Checked, IReadOnlyList<FindingData> Fi
 /// it has no value for, error).</summary>
 public sealed record SourceStatusData(string Id, string Name, IReadOnlyList<string> Kinds, string Origin, bool Enabled, bool BuiltIn,
                                       string? Url, string? License, string? Attribution, string? Homepage, double? Weight, bool Frozen,
-                                      string? Updated, string? Note, string? LastRefresh, int Rows, int Dropped, int Unmapped, string? Error);
+                                      string? Updated, string? Note, string? LastRefresh, int Rows, int Dropped, int Unmapped, string? Error,
+                                      string? Host = null, bool HostOverridden = false);
 
 public sealed record SourcesData(IReadOnlyList<SourceStatusData> Sources, string? ConfigError);
 
@@ -83,4 +84,10 @@ public sealed record WeightsData(
     IReadOnlyDictionary<string, double> Quantization,
     IReadOnlyDictionary<string, double> Ranking,
     IReadOnlyList<string> Anchors,
-    string? ConfigError);
+    string? ConfigError)
+{
+    /// <summary>Per use case the weight per ability (capability fit).</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Abilities { get; init; } = new Dictionary<string, IReadOnlyDictionary<string, double>>();
+    /// <summary>LocalAI gallery tag -> ability.</summary>
+    public IReadOnlyDictionary<string, string> Tags { get; init; } = new Dictionary<string, string>();
+}

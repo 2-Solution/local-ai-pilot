@@ -11,13 +11,60 @@ namespace TwoSolution.LocalAiPilot.Application;
 /// Each source is read on its own; a failing source never breaks the others.</summary>
 internal static class SourceReader
 {
-    public static IEnumerable<ConfiguredSource> Enabled(ISourceRegistry r, string kind)
-        => r.Sources.Where(s => s.Enabled && s.Kinds.Contains(kind));
+    /// <summary>The enabled sources that deliver a kind: built-ins by their known kinds, external sources by their
+    /// manifest (a source whose manifest cannot be read is skipped).</summary>
+    public static async Task<IReadOnlyList<ConfiguredSource>> EnabledAsync(ISourceRegistry r, string kind, CancellationToken ct)
+    {
+        var outp = new List<ConfiguredSource>();
+        foreach (var s in r.Sources.Where(s => s.Enabled))
+            if ((await KindsAsync(s, ct)).Contains(kind)) outp.Add(s);
+        return outp;
+    }
+
+    public static async Task<IReadOnlyList<string>> KindsAsync(ConfiguredSource s, CancellationToken ct)
+    {
+        if (s.Kinds.Count > 0) return s.Kinds;
+        try { return (await s.Source.ManifestAsync(ct)).Kinds; }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception) { return []; }
+    }
+
+    /// <summary>The capability evidence of the enabled capability sources, by model key (a failing source is skipped;
+    /// the built-in catalog's own capabilities are derived from its entries in the domain, not read here).</summary>
+    public static async Task<IReadOnlyDictionary<string, List<CapabilityEvidence>>> CapabilitiesAsync(ISourceRegistry r, CancellationToken ct)
+    {
+        var outp = new Dictionary<string, List<CapabilityEvidence>>(StringComparer.Ordinal);
+        foreach (var s in await EnabledAsync(r, SourceKinds.Capability, ct))
+        {
+            if (s.BuiltIn && s.Kinds.Contains(SourceKinds.Catalog)) continue;
+            try
+            {
+                var origin = (await s.Source.ManifestAsync(ct)).Origin;
+                foreach (var c in (await s.Source.CapabilitiesAsync(ct)).Items)
+                {
+                    var k = ModelKey.Normalize(c.Model);
+                    if (k == "") continue;
+                    if (!outp.TryGetValue(k, out var l)) outp[k] = l = [];
+                    var o = c.Origin ?? origin;
+                    l.Add(new CapabilityEvidence(c.Capability, c.Value, o == SourceOrigins.Own ? SourceOrigins.Community : o, c.Evidence ?? s.Id, c.SourceUrl));
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception) { /* a broken source never breaks the others */ }
+        }
+        return outp;
+    }
+
+    /// <summary>The capabilities a catalog's entries show (gallery tags curated, config, description vendor, name
+    /// heuristic), served under /sources/{id}/capabilities.</summary>
+    public static IReadOnlyList<CapabilityEntry> CatalogCapabilities(IEnumerable<CatalogModel> models, Weights w)
+        => [.. models.SelectMany(m => Capabilities.Of(Mapping.ToDomain(ToEntry(m)), w)
+                     .Select(e => new CapabilityEntry(m.Id, e.Ability, e.Value, e.Origin == Capabilities.Heuristic ? SourceOrigins.Vendor : e.Origin, e.Evidence, e.Url ?? m.SourceUrl)))];
 
     /// <summary>The catalog: the models of every enabled catalog source (first one wins on a duplicate id).</summary>
     public static async Task<CatalogResult> CatalogAsync(PilotPorts ports, CancellationToken ct)
     {
-        var sources = Enabled(ports.Sources, SourceKinds.Catalog).ToList();
+        var sources = (await EnabledAsync(ports.Sources, SourceKinds.Catalog, ct)).ToList();
         if (sources.Count == 0) return new CatalogResult("none", false, false, "no catalog source enabled", [], null);
         var entries = new List<CatalogEntry>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -68,7 +115,7 @@ internal static class SourceReader
     /// <summary>The metadata of a repository from the first enabled metadata source that knows it.</summary>
     public static async Task<RepositoryData?> MetadataAsync(PilotPorts ports, string repository, CancellationToken ct)
     {
-        foreach (var s in Enabled(ports.Sources, SourceKinds.Metadata))
+        foreach (var s in await EnabledAsync(ports.Sources, SourceKinds.Metadata, ct))
         {
             var m = await s.Source.ModelAsync(repository, ct);
             if (m is null) continue;
@@ -85,7 +132,7 @@ internal static class SourceReader
     public static async Task<ReferenceData> ReferencesAsync(ISourceRegistry r, CancellationToken ct)
     {
         var aliases = new List<(string, string)>();
-        foreach (var s in Enabled(r, SourceKinds.Mapping))
+        foreach (var s in await EnabledAsync(r, SourceKinds.Mapping, ct))
         {
             try { aliases.AddRange((await s.Source.MappingsAsync(ct)).Items.Select(a => (a.Name, a.CanonicalId))); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }

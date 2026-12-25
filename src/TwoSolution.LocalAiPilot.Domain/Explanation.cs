@@ -135,6 +135,14 @@ public static class Explanation
                                 e.Source.License, Deciding: s.Deciding == "benchmark" && ReferenceEquals(e, top),
                                 Category: e.Source.Category, Origin: e.Source.Origin, Attribution: e.Source.Attribution,
                                 UseCaseWeight: s.ProfileWeights.TryGetValue(e.Benchmark, out var uw) ? Math.Round(uw, 3) : null, SourceWeight: e.Source.Weight));
+        if (s.CuratedOnly is { } co)
+            outp.Add(new Signal("capability_only_curated", Label: $"Only the LocalAI gallery classifies this model for {co.UseCase} ({co.Evidence.Evidence}); no independent benchmark yet",
+                                Url: co.Evidence.Url, Value: s.CapabilityBonus, Category: "capability", Origin: SourceOrigin.Curated, Benchmark: co.UseCase));
+        if (s.Conflict is { } cf)
+            outp.Add(new Signal("capability_conflict", Label: $"LocalAI: {cf.Evidence.Ability} ({cf.Evidence.Evidence}) - the {cf.UseCase} benchmarks are below the model's general level; the benchmark decides",
+                                Url: cf.Evidence.Url, Value: cf.UseCaseValue, Raw: cf.GeneralValue, Category: "capability", Origin: SourceOrigin.Curated, Benchmark: cf.UseCase));
+        foreach (var (ability, e) in s.Capabilities.OrderBy(k => k.Key, StringComparer.Ordinal))
+            outp.Add(new Signal("capability", Label: $"{ability}: {e.Value}", Model: e.Evidence, Url: e.Url, Category: "capability", Origin: e.Origin));
         if (s.Runs is { } r) outp.Add(new Signal("run_stats", Value: s.RunAdjustment, Raw: r.Success, Label: $"{r.Runs} runs", Deciding: s.Deciding == "run_stats", Category: SourceOrigin.Own, Origin: SourceOrigin.Own));
         if (c.ToolProbe is { } tp) outp.Add(new Signal("tool_probe", Label: tp, Category: SourceOrigin.Own, Origin: SourceOrigin.Own));
         if (rating is not null) outp.Add(new Signal("rating", Label: rating, Deciding: true, Category: SourceOrigin.Own, Origin: SourceOrigin.Own));

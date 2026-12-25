@@ -5,8 +5,11 @@ public sealed class WeightsSettings
 {
     /// <summary>Default trust per origin (independent 1.0, community 0.7, vendor 0.4, own 1.0; curated must stay 0).</summary>
     public Dictionary<string, double>? Origins { get; set; }
-    /// <summary>Per use case the weight (0-1) per benchmark id; "general" is the general profile; 0 removes a benchmark.</summary>
-    public Dictionary<string, Dictionary<string, double>>? UseCases { get; set; }
+    /// <summary>Per use case: Abilities (capability fit, weight 0-1 per ability) and Benchmarks (weight 0-1 per benchmark
+    /// id; 0 removes one); "general" is the general profile.</summary>
+    public Dictionary<string, UseCaseWeightsSettings>? UseCases { get; set; }
+    /// <summary>Section Capabilities:Tags (bound by the host): LocalAI gallery tag -> ability ("" removes a default).</summary>
+    public Dictionary<string, string>? Tags { get; set; }
     public SignalSettings? Signals { get; set; }
     /// <summary>Quantization label -> quality penalty (0-0.9), e.g. "Q4_K_M": 0.05.</summary>
     public Dictionary<string, double>? Quantization { get; set; }
@@ -15,6 +18,13 @@ public sealed class WeightsSettings
     public List<string>? Anchors { get; set; }
     /// <summary>Source id -> the cap (0-100) of its values on the common scale while frozen.</summary>
     public Dictionary<string, double>? FrozenCaps { get; set; }
+}
+
+/// <summary>The weights of one use case.</summary>
+public sealed class UseCaseWeightsSettings
+{
+    public Dictionary<string, double>? Abilities { get; set; }
+    public Dictionary<string, double>? Benchmarks { get; set; }
 }
 
 /// <summary>How the final score combines benchmark evidence, the heuristic estimate, own run statistics and ratings.</summary>
@@ -42,6 +52,12 @@ public sealed class SignalSettings
     public double? FlakyToolPenalty { get; set; }
     /// <summary>Points a fallback without visible tool support loses (default 5).</summary>
     public double? UnknownToolsPenalty { get; set; }
+    /// <summary>Points for a model only the LocalAI gallery classifies for a use case (on top of its general score, default 5).</summary>
+    public double? CuratedCapabilityBonus { get; set; }
+    /// <summary>How much an ability shown only by the vendor's description counts (0-1, default 0.3).</summary>
+    public double? VendorCapabilityWeight { get; set; }
+    /// <summary>The penalty of an unknown ability (0-1, default 0.5; unknown is not absent).</summary>
+    public double? UnknownAbilityPenalty { get; set; }
 }
 
 /// <summary>The ranking rules.</summary>

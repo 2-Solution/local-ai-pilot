@@ -10,12 +10,13 @@ namespace TwoSolution.LocalAiPilot.Infrastructure;
 /// <summary>LocalAI as catalog (its gallery, GET /models/available) and as runtime: installed models (/v1/models),
 /// configs, downloads (/models/apply, /models/jobs), cancel, unload/load, warm-up, the tool-call probe and the routed
 /// chain (/models/edit). Disabled or unreachable: the catalog reports "LocalAI gallery not connected", nothing throws
-/// out of ReadAsync.</summary>
-internal sealed class LocalAiClient : ICatalogSource, IModelRuntime
+/// out of GalleryAsync.</summary>
+internal sealed class LocalAiClient : IInferenceSystem
 {
+    public string Provider => InferenceOptions.LocalAi;
     public const string SourceId = "localai-gallery";
     public const string NotConnected = "LocalAI gallery not connected";
-    readonly LocalAiOptions opt;
+    readonly InferenceOptions opt;
     readonly ChainOptions chain;
     readonly HttpClient http;
     readonly Func<DateTimeOffset> now;
@@ -23,13 +24,13 @@ internal sealed class LocalAiClient : ICatalogSource, IModelRuntime
     CatalogResult? cached;
     DateTimeOffset cachedAt;
 
-    public LocalAiClient(LocalAiOptions opt, ChainOptions chain, HttpMessageHandler? handler = null, Func<DateTimeOffset>? now = null)
+    public LocalAiClient(InferenceOptions opt, ChainOptions chain, HttpMessageHandler? handler = null, Func<DateTimeOffset>? now = null)
     {
         this.opt = opt;
         this.chain = chain;
         this.now = now ?? (() => DateTimeOffset.UtcNow);
         http = new HttpClient(handler ?? new SocketsHttpHandler(), disposeHandler: handler is null) { Timeout = Timeout.InfiniteTimeSpan };
-        if (opt.Enabled && Uri.TryCreate(opt.BaseUrl.TrimEnd('/') + "/", UriKind.Absolute, out var b)) http.BaseAddress = b;
+        if (opt.Configured && Uri.TryCreate(opt.BaseUrl.TrimEnd('/') + "/", UriKind.Absolute, out var b)) http.BaseAddress = b;
     }
 
     public bool Enabled => opt.Enabled && http.BaseAddress is not null;
@@ -64,7 +65,7 @@ internal sealed class LocalAiClient : ICatalogSource, IModelRuntime
     }
 
     // --- catalog ----------------------------------------------------------------------------------------------------
-    public async Task<CatalogResult> ReadAsync(CancellationToken ct = default)
+    public async Task<CatalogResult> GalleryAsync(CancellationToken ct = default)
     {
         if (!Enabled) return new CatalogResult(SourceId, false, false, NotConnected, [], null);
         await gate.WaitAsync(ct);
@@ -123,7 +124,7 @@ internal sealed class LocalAiClient : ICatalogSource, IModelRuntime
     static IReadOnlyList<string> Strings(JsonNode? n) => [.. (n as JsonArray ?? []).Select(Str).Where(s => !string.IsNullOrEmpty(s)).Select(s => s!)];
 
     // --- runtime ----------------------------------------------------------------------------------------------------
-    public async Task<bool> ReachableAsync(CancellationToken ct = default) => (await ReadAsync(ct)).Connected;
+    public async Task<bool> ReachableAsync(CancellationToken ct = default) => (await GalleryAsync(ct)).Connected;
 
     public async Task<IReadOnlyList<string>> InstalledAsync(CancellationToken ct = default)
     {

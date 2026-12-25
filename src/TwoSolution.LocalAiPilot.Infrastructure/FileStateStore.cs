@@ -51,27 +51,6 @@ internal sealed class FileStateStore(string dir) : IStateStore
     public Task SaveFindingsAsync(FindingsData findings, CancellationToken ct = default) => Save("findings.json", findings, ct);
 }
 
-/// <summary>The override table from a JSON object file {"catalog-name": "owner/repo or benchmark model"}.</summary>
-internal sealed class FileOverrideTable : IOverrideTable
-{
-    public FileOverrideTable(params string?[] files)
-    {
-        foreach (var f in files)
-        {
-            if (string.IsNullOrWhiteSpace(f) || !File.Exists(f)) continue;
-            try
-            {
-                Overrides = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(f))?
-                    .Where(k => !k.Key.StartsWith('_')).ToDictionary(k => k.Key, k => k.Value) ?? [];
-                return;
-            }
-            catch (JsonException) { /* the next file */ }
-        }
-    }
-
-    public IReadOnlyDictionary<string, string> Overrides { get; } = new Dictionary<string, string>();
-}
-
 internal sealed class SystemClock : IClock
 {
     public DateTimeOffset UtcNow => DateTimeOffset.UtcNow;

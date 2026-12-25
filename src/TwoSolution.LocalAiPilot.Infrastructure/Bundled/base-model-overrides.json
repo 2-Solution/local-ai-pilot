@@ -1,0 +1,5 @@
+{
+  "_comment": "Catalog name -> the Hugging Face repository or benchmark model name a benchmark knows the model by, used when the catalog entry's own repository does not lead there (ADR 0002 step 1). Extend it with <Data:Dir>/overrides.json (same format).",
+  "gpt-oss-120b": "openai/gpt-oss-120b",
+  "gpt-oss-20b": "openai/gpt-oss-20b"
+}

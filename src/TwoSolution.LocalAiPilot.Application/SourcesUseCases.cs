@@ -17,6 +17,7 @@ public sealed class ListSourcesUseCase(PilotPorts ports)
         var outp = new List<SourceStatusData>();
         foreach (var cs in ports.Sources.Sources)
         {
+            var kinds = await SourceReader.KindsAsync(cs, ct);
             SourceManifest? m = null;
             string? error = null;
             try { m = await cs.Source.ManifestAsync(ct); }
@@ -24,12 +25,12 @@ public sealed class ListSourcesUseCase(PilotPorts ports)
             catch (Exception e) { error = RefreshBenchmarksUseCase.Short(e); }
             var run = snap?.Runs?.GetValueOrDefault(cs.Id);
             var (rows, dropped, last) = (run?.Rows ?? 0, run?.Dropped ?? 0, run?.LastRefresh);
-            if (cs.Enabled && m is not null && !cs.Kinds.Contains(SourceKinds.Benchmark))
-                (rows, dropped, error) = await CountAsync(cs, ct);
+            if (cs.Enabled && m is not null && !kinds.Contains(SourceKinds.Benchmark))
+                (rows, dropped, error) = await CountAsync(cs, kinds, ct);
             var o = m?.Origin ?? "unknown";
-            outp.Add(new SourceStatusData(cs.Id, m?.Name ?? cs.Id, cs.Kinds, o, cs.Enabled, cs.BuiltIn, cs.BuiltIn ? null : cs.Url, m?.License,
-                m?.Attribution, m?.Homepage, cs.Kinds.Contains(SourceKinds.Benchmark) ? w.SourceWeight(o, cs.Weight) : null, m?.Frozen == true,
-                m?.Updated, cs.Note, last, rows, dropped, run?.Unmapped ?? 0, error ?? run?.Error));
+            outp.Add(new SourceStatusData(cs.Id, m?.Name ?? cs.Id, kinds, o, cs.Enabled, cs.BuiltIn, cs.BuiltIn ? null : cs.Url, m?.License,
+                m?.Attribution, m?.Homepage, kinds.Contains(SourceKinds.Benchmark) ? w.SourceWeight(o, cs.Weight) : null, m?.Frozen == true,
+                m?.Updated, cs.Note, last, rows, dropped, run?.Unmapped ?? 0, error ?? run?.Error, cs.Host, cs.HostOverridden));
         }
         foreach (var (id, name) in new[] { ("own-runs", "Own run statistics"), ("own-tool-probe", "Tool-call probe"), ("own-ratings", "User ratings") })
             outp.Add(new SourceStatusData(id, name, ["signal"], SourceOrigins.Own, true, true, null, null, null, null, w.OriginWeight(SourceOrigins.Own),
@@ -39,13 +40,14 @@ public sealed class ListSourcesUseCase(PilotPorts ports)
         return new SourcesData(list, ports.Sources.ConfigError);
     }
 
-    static async Task<(int Rows, int Dropped, string? Error)> CountAsync(ConfiguredSource cs, CancellationToken ct)
+    static async Task<(int Rows, int Dropped, string? Error)> CountAsync(ConfiguredSource cs, IReadOnlyList<string> kinds, CancellationToken ct)
     {
         try
         {
-            if (cs.Kinds.Contains(SourceKinds.Catalog)) { var d = await cs.Source.ModelsAsync(ct); return (d.Items.Count, d.Dropped, null); }
-            if (cs.Kinds.Contains(SourceKinds.Mapping)) { var d = await cs.Source.MappingsAsync(ct); return (d.Items.Count, d.Dropped, null); }
-            if (cs.Kinds.Contains(SourceKinds.Measurement)) { var d = await cs.Source.MeasurementsAsync(ct); return (d.Items.Count, d.Dropped, null); }
+            if (kinds.Contains(SourceKinds.Capability) && !kinds.Contains(SourceKinds.Catalog)) { var d = await cs.Source.CapabilitiesAsync(ct); return (d.Items.Count, d.Dropped, null); }
+            if (kinds.Contains(SourceKinds.Catalog)) { var d = await cs.Source.ModelsAsync(ct); return (d.Items.Count, d.Dropped, null); }
+            if (kinds.Contains(SourceKinds.Mapping)) { var d = await cs.Source.MappingsAsync(ct); return (d.Items.Count, d.Dropped, null); }
+            if (kinds.Contains(SourceKinds.Measurement)) { var d = await cs.Source.MeasurementsAsync(ct); return (d.Items.Count, d.Dropped, null); }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception e) { return (0, 0, RefreshBenchmarksUseCase.Short(e)); }
@@ -72,6 +74,9 @@ public sealed class ServeSourceUseCase(PilotPorts ports)
                 "models" when modelId is not null && cs.Kinds.Contains(SourceKinds.Metadata) => await cs.Source.ModelAsync(modelId, ct),
                 "mappings" when cs.Kinds.Contains(SourceKinds.Mapping) => (await cs.Source.MappingsAsync(ct)).Items,
                 "measurements" when cs.Kinds.Contains(SourceKinds.Measurement) => (await cs.Source.MeasurementsAsync(ct)).Items,
+                "capabilities" when cs.Kinds.Contains(SourceKinds.Capability) && cs.Kinds.Contains(SourceKinds.Catalog)
+                    => SourceReader.CatalogCapabilities((await cs.Source.ModelsAsync(ct)).Items, ports.Weights),
+                "capabilities" when cs.Kinds.Contains(SourceKinds.Capability) => (await cs.Source.CapabilitiesAsync(ct)).Items,
                 _ => null,
             };
             return result is null ? Outcome<object>.Fail(404, "not_found", $"source '{id}' has no '{document}'{(modelId is null ? "" : " for " + modelId)}")
@@ -110,6 +115,7 @@ public sealed class ValidateSourceUseCase(PilotPorts ports)
                     SourceKinds.Catalog => Report(k, await src.ModelsAsync(ct)),
                     SourceKinds.Mapping => Report(k, await src.MappingsAsync(ct)),
                     SourceKinds.Measurement => Report(k, await src.MeasurementsAsync(ct)),
+                    SourceKinds.Capability => Report(k, await src.CapabilitiesAsync(ct)),
                     SourceKinds.Metadata => new KindReport(k, 0, 0, ["metadata is per model (GET models/{id}); not checked without an id"]),
                     _ => new KindReport(k, 0, 0, [$"unknown kind '{k}'"]),
                 });
@@ -149,13 +155,17 @@ public sealed class WeightsUseCase(PilotPorts ports)
             sg.RunOkMin ?? d.Signals.RunOkMin, sg.RunGoodMin ?? d.Signals.RunGoodMin, sg.RunGoodBonus ?? d.Signals.RunGoodBonus,
             sg.RunMaxPenalty ?? d.Signals.RunMaxPenalty, sg.RatingVeto ?? d.Signals.RatingVeto, sg.RecentBonus ?? d.Signals.RecentBonus,
             sg.FairlyRecentBonus ?? d.Signals.FairlyRecentBonus, sg.FlakyToolPenalty ?? d.Signals.FlakyToolPenalty,
-            sg.UnknownToolsPenalty ?? d.Signals.UnknownToolsPenalty);
+            sg.UnknownToolsPenalty ?? d.Signals.UnknownToolsPenalty, sg.CuratedCapabilityBonus ?? d.Signals.CuratedCapabilityBonus,
+            sg.VendorCapabilityWeight ?? d.Signals.VendorCapabilityWeight, sg.UnknownAbilityPenalty ?? d.Signals.UnknownAbilityPenalty);
         var rk = s.Ranking;
         var ranking = rk is null ? null : new RankingWeights(rk.SwitchMargin ?? d.Ranking.SwitchMargin, rk.GoodMargin ?? d.Ranking.GoodMargin,
             rk.MinTokPerSec ?? d.Ranking.MinTokPerSec, rk.SoftSpeedTokPerSec ?? d.Ranking.SoftSpeedTokPerSec);
+        static IReadOnlyDictionary<string, double> Low(Dictionary<string, double> d) => d.ToDictionary(x => x.Key.ToLowerInvariant(), x => x.Value);
         return Weights.Merge(d, s.Origins,
-            s.UseCases?.ToDictionary(k => k.Key.ToLowerInvariant(), k => (IReadOnlyDictionary<string, double>)k.Value.ToDictionary(x => x.Key.ToLowerInvariant(), x => x.Value)),
-            signals, s.Quantization, ranking, s.Anchors, s.FrozenCaps);
+            s.UseCases?.Where(k => k.Value.Benchmarks is not null).ToDictionary(k => k.Key.ToLowerInvariant(), k => Low(k.Value.Benchmarks!)),
+            signals, s.Quantization, ranking, s.Anchors, s.FrozenCaps,
+            s.UseCases?.Where(k => k.Value.Abilities is not null).ToDictionary(k => k.Key.ToLowerInvariant(), k => Low(k.Value.Abilities!)),
+            s.Tags?.ToDictionary(k => k.Key.ToLowerInvariant(), k => (k.Value ?? "").ToLowerInvariant()));
     }
 
     public WeightsData Execute()
@@ -168,10 +178,12 @@ public sealed class WeightsUseCase(PilotPorts ports)
             ["run_ok_min"] = sg.RunOkMin, ["run_good_min"] = sg.RunGoodMin, ["run_good_bonus"] = sg.RunGoodBonus,
             ["run_max_penalty"] = sg.RunMaxPenalty, ["rating_veto"] = sg.RatingVeto, ["recent_bonus"] = sg.RecentBonus,
             ["fairly_recent_bonus"] = sg.FairlyRecentBonus, ["flaky_tool_penalty"] = sg.FlakyToolPenalty, ["unknown_tools_penalty"] = sg.UnknownToolsPenalty,
+            ["curated_capability_bonus"] = sg.CuratedCapabilityBonus, ["vendor_capability_weight"] = sg.VendorCapabilityWeight,
+            ["unknown_ability_penalty"] = sg.UnknownAbilityPenalty,
         }, w.Quantization, new Dictionary<string, double>
         {
             ["switch_margin"] = w.Ranking.SwitchMargin, ["good_margin"] = w.Ranking.GoodMargin,
             ["min_tok_per_sec"] = w.Ranking.MinTokPerSec, ["soft_speed_tok_per_sec"] = w.Ranking.SoftSpeedTokPerSec,
-        }, w.Anchors, error);
+        }, w.Anchors, error) { Abilities = w.Abilities, Tags = w.Tags };
     }
 }

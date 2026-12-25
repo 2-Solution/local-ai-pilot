@@ -34,6 +34,15 @@ public sealed record ScoreCard(
 {
     /// <summary>The use-case weight each benchmark of the evidence had (summed over the selected use cases).</summary>
     public IReadOnlyDictionary<string, double> ProfileWeights { get; init; } = new Dictionary<string, double>();
+    /// <summary>The merged capability evidence per ability.</summary>
+    public IReadOnlyDictionary<string, CapabilityEvidence> Capabilities { get; init; } = new Dictionary<string, CapabilityEvidence>();
+    /// <summary>Only the LocalAI gallery (curated tag) classifies the model for this use case: its general score plus
+    /// the capped CuratedCapabilityBonus counted; confidence low.</summary>
+    public (string UseCase, CapabilityEvidence Evidence)? CuratedOnly { get; init; }
+    /// <summary>The gallery says the model suits the use case, its benchmarks say it is below its general level: the
+    /// benchmark decides, both are shown.</summary>
+    public (string UseCase, CapabilityEvidence Evidence, double UseCaseValue, double GeneralValue)? Conflict { get; init; }
+    public double CapabilityBonus { get; init; }
 
     public bool EstimateOnly => Coverage <= 0;
 }
@@ -180,9 +189,23 @@ public static class Scoring
     /// (1 - quant penalty), plus the estimate for the uncovered share (in full without a snapshot, at EstimateTrust
     /// with one), plus own runs, minus penalties, times the soft speed factor below 8 tok/s. The recency bonus
     /// counts only without a benchmark.</summary>
-    public static ScoreCard Score(string name, GalleryModel m, double estimate, ScoringContext ctx, double penalty = 0,
-                                  double? tokS = null, double? totalParamsB = null)
+    /// <summary>The merged capability evidence of a model (gallery tags, config, description, name, capability sources,
+    /// BFCL, the tool probe).</summary>
+    public static IReadOnlyDictionary<string, CapabilityEvidence> CapabilitiesOf(string name, GalleryModel m, ScoringContext ctx)
     {
+        Evidence? bfcl = null;
+        if (ctx.Book is { IsEmpty: false } book) bfcl = book.Lookup(BenchmarkCatalog.Bfcl, ModelIdentity.Of(name, m), NewerGenerations(m.Name, ctx.FamilyVersions));
+        string? probe = null;
+        ctx.ToolProbes?.TryGetValue(name, out probe);
+        return Capabilities.Merge(Capabilities.Of(m, ctx.W, probe, bfcl));
+    }
+
+    public static ScoreCard Score(string name, GalleryModel m, double estimate, ScoringContext ctx, double penalty = 0,
+                                  double? tokS = null, double? totalParamsB = null, IReadOnlyDictionary<string, CapabilityEvidence>? caps = null)
+    {
+        caps ??= CapabilitiesOf(name, m, ctx);
+        (string, CapabilityEvidence)? curatedOnly = null;
+        (string, CapabilityEvidence, double, double)? conflict = null;
         var evidence = new List<Evidence>();
         var profileWeights = new Dictionary<string, double>();
         double coverage = 0, tierW = 0, bench = 0;
@@ -196,6 +219,18 @@ public static class Scoring
             coverage = ps.Coverage; tierW = ps.TierWeight; bench = ps.Value;
             evidence.AddRange(ps.Used.Select(u => u.E));
             foreach (var (e, pw) in ps.Used) profileWeights[e.Benchmark] = profileWeights.GetValueOrDefault(e.Benchmark) + pw;
+            // the LocalAI gallery's classification against the use case's own benchmarks
+            var general = Profile(null, Find, ctx.W);
+            var generalIds = ctx.W.GeneralProfile.Select(g => g.Benchmark).ToHashSet();
+            foreach (var uc in ctx.UseCases.Distinct())
+            {
+                if (Capabilities.Leading(uc, ctx.W) is not { } lead || !caps.TryGetValue(lead, out var cap)) continue;
+                if (cap.Origin != SourceOrigin.Curated || cap.Value != CapabilityValue.Has) continue;
+                var ucIds = ctx.W.Profiles.TryGetValue(uc, out var pr) ? pr.Select(x => x.Benchmark).Where(b => !generalIds.Contains(b)).ToHashSet() : [];
+                var own = ucIds.Count == 0 ? null : Profile(uc, b => ucIds.Contains(b) ? Find(b) : null, ctx.W);
+                if (own is null || own.Used.Count == 0) { curatedOnly ??= (uc, cap); }
+                else if (general.Coverage > 0 && own.Value < general.Value - 5) conflict ??= (uc, cap, own.Value, general.Value);
+            }
         }
         var w = ctx.W.Signals;
         var quant = Quantization.Of(m, ctx.W.Quantization);
@@ -213,10 +248,11 @@ public static class Scoring
         var estPart = R2(estimate * trust * (1 - Math.Sqrt(coverage) * tierW));
         var recency = coverage > 0 ? 0 : Recency(m.ReleaseDate, ctx.Today, w);
         var speed = Memory.SpeedFactor(tokS, ctx.W.Ranking.SoftSpeedTokPerSec);
-        var final = R2((benchPart + estPart + recency + adj - penalty) * speed);
+        var bonus = curatedOnly is not null && coverage > 0 ? w.CuratedCapabilityBonus : 0;
+        var final = R2((benchPart + estPart + recency + adj + bonus - penalty) * speed);
         var deciding = Math.Abs(adj) > Math.Max(benchPart, estPart) ? "run_stats" : benchPart >= estPart && coverage > 0 ? "benchmark" : "heuristic";
         return new ScoreCard(final, estimate, coverage, tierW, bench, benchPart, estPart, sizeTerm, qp, quant.Label, adj, runs, penalty,
-                             Math.Round(speed, 3), recency, evidence, ConfidenceOf(coverage, tierW, ctx.BenchmarkMode), ctx.BenchmarkMode, deciding)
-        { ProfileWeights = profileWeights };
+                             Math.Round(speed, 3), recency, evidence, bonus > 0 ? "low" : ConfidenceOf(coverage, tierW, ctx.BenchmarkMode), ctx.BenchmarkMode, deciding)
+        { ProfileWeights = profileWeights, Capabilities = caps, CuratedOnly = curatedOnly, Conflict = conflict, CapabilityBonus = bonus };
     }
 }

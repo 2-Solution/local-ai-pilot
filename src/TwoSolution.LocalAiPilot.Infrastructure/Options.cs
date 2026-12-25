@@ -1,9 +1,14 @@
 namespace TwoSolution.LocalAiPilot.Infrastructure;
 
-/// <summary>Access to LocalAI (section `LocalAi`, env `LocalAi__BaseUrl` ...): the gallery is the catalog, the runtime
-/// downloads, loads and answers. The API key is never logged and never returned.</summary>
-public sealed class LocalAiOptions
+/// <summary>The inference system (section `Inference`, env `Inference__BaseUrl` ...): first provider LocalAI. Its
+/// gallery is the built-in catalog source, the runtime downloads, loads and answers. Without a BaseUrl the service
+/// still runs (recommendations from known models only). The API key is never logged and never returned.</summary>
+public sealed class InferenceOptions
 {
+    public const string LocalAi = "localai";
+    public static readonly IReadOnlyList<string> Providers = [LocalAi];
+    public string Provider { get; set; } = LocalAi;
+    /// <summary>Set false to run without an inference system even when a BaseUrl is configured.</summary>
     public bool Enabled { get; set; } = true;
     public string BaseUrl { get; set; } = "";
     public string? ApiKey { get; set; }
@@ -17,16 +22,19 @@ public sealed class LocalAiOptions
 
     public IReadOnlyList<string> CloudModelList => [.. CloudModels.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
 
+    /// <summary>True when an inference system is configured (enabled with a BaseUrl).</summary>
+    public bool Configured => Enabled && !string.IsNullOrWhiteSpace(BaseUrl);
+
     public IReadOnlyList<string> Validate()
     {
         var e = new List<string>();
-        if (!Enabled) return e;
-        if (string.IsNullOrWhiteSpace(BaseUrl)) e.Add("LocalAi:BaseUrl is required while LocalAi:Enabled is true (or set LocalAi:Enabled=false)");
-        else if (!Uri.TryCreate(BaseUrl, UriKind.Absolute, out var u) || (u.Scheme != "http" && u.Scheme != "https"))
-            e.Add("LocalAi:BaseUrl must be an absolute http(s) URL");
-        if (GalleryRefresh < TimeSpan.FromSeconds(10) || GalleryRefresh > TimeSpan.FromDays(7)) e.Add("LocalAi:GalleryRefresh must be between 10 seconds and 7 days");
-        if (TimeoutSeconds is < 1 or > 600) e.Add("LocalAi:TimeoutSeconds must be between 1 and 600");
-        if (WarmupTimeoutSeconds is < 10 or > 7200) e.Add("LocalAi:WarmupTimeoutSeconds must be between 10 and 7200");
+        if (!Providers.Contains(Provider)) e.Add($"Inference:Provider '{Provider}' is not supported (supported: {string.Join(", ", Providers)})");
+        if (!Configured) return e;
+        if (!Uri.TryCreate(BaseUrl, UriKind.Absolute, out var u) || (u.Scheme != "http" && u.Scheme != "https"))
+            e.Add("Inference:BaseUrl must be an absolute http(s) URL");
+        if (GalleryRefresh < TimeSpan.FromSeconds(10) || GalleryRefresh > TimeSpan.FromDays(7)) e.Add("Inference:GalleryRefresh must be between 10 seconds and 7 days");
+        if (TimeoutSeconds is < 1 or > 600) e.Add("Inference:TimeoutSeconds must be between 1 and 600");
+        if (WarmupTimeoutSeconds is < 10 or > 7200) e.Add("Inference:WarmupTimeoutSeconds must be between 10 and 7200");
         return e;
     }
 }

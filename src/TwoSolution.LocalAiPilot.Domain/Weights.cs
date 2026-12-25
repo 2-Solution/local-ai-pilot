@@ -5,7 +5,8 @@ public sealed record SignalWeights(
     double EstimateTrust = 0.6, double SizeTermPerDoubling = 0.5,
     int MinRuns = 20, double RunOkMin = 0.8, double RunGoodMin = 0.95, double RunGoodBonus = 2.0, double RunMaxPenalty = 30.0,
     bool RatingVeto = true, double RecentBonus = 3.0, double FairlyRecentBonus = 1.5, double FlakyToolPenalty = 5.0,
-    double UnknownToolsPenalty = 5.0);
+    double UnknownToolsPenalty = 5.0, double CuratedCapabilityBonus = 5.0, double VendorCapabilityWeight = 0.3,
+    double UnknownAbilityPenalty = 0.5);
 
 /// <summary>The ranking rules: the margin a challenger needs over what runs, the extra margin over a model rated
 /// "good", the hard speed gate and the speed below which the score is softened.</summary>
@@ -22,8 +23,16 @@ public sealed record Weights(
     IReadOnlyDictionary<string, double> Quantization,
     RankingWeights Ranking,
     IReadOnlyList<string> Anchors,
-    IReadOnlyDictionary<string, double>? FrozenCaps = null)
+    IReadOnlyDictionary<string, double>? FrozenCaps = null,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? AbilityWeights = null,
+    IReadOnlyDictionary<string, string>? TagTable = null)
 {
+    /// <summary>Per use case the weight per ability (capability fit).</summary>
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Abilities => AbilityWeights ?? Capabilities.DefaultAbilities();
+
+    /// <summary>LocalAI gallery tag -> ability (comma-separated for several).</summary>
+    public IReadOnlyDictionary<string, string> Tags => TagTable ?? Capabilities.DefaultTags();
+
     public const double DefaultFrozenCap = 80;
 
     /// <summary>The cap of a frozen source's values on the common scale.</summary>
@@ -40,7 +49,9 @@ public sealed record Weights(
         Domain.Quantization.DefaultPenalties(),
         new RankingWeights(),
         BenchmarkCatalog.Anchors,
-        new Dictionary<string, double> { ["lmarena"] = 82, ["bfcl"] = 78 });
+        new Dictionary<string, double> { ["lmarena"] = 82, ["bfcl"] = 78 },
+        Capabilities.DefaultAbilities(),
+        Capabilities.DefaultTags());
 
     /// <summary>The trust of an origin (curated: none, it only maps names).</summary>
     public double OriginWeight(string origin) => Origins.TryGetValue(origin, out var w) ? w : 0;
@@ -60,7 +71,8 @@ public sealed record Weights(
     public static Weights Merge(Weights b, IReadOnlyDictionary<string, double>? origins = null,
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? useCases = null, SignalWeights? signals = null,
         IReadOnlyDictionary<string, double>? quantization = null, RankingWeights? ranking = null, IReadOnlyList<string>? anchors = null,
-        IReadOnlyDictionary<string, double>? frozenCaps = null)
+        IReadOnlyDictionary<string, double>? frozenCaps = null,
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? abilities = null, IReadOnlyDictionary<string, string>? tags = null)
     {
         static Dictionary<string, double> Over(IReadOnlyDictionary<string, double> a, IReadOnlyDictionary<string, double>? o)
         {
@@ -71,8 +83,13 @@ public sealed record Weights(
         var uc = b.UseCases.ToDictionary(k => k.Key, k => (IReadOnlyDictionary<string, double>)Over(k.Value, null), StringComparer.OrdinalIgnoreCase);
         foreach (var (k, v) in useCases ?? new Dictionary<string, IReadOnlyDictionary<string, double>>())
             uc[k] = Over(uc.TryGetValue(k, out var old) ? old : new Dictionary<string, double>(), v);
+        var ab = b.Abilities.ToDictionary(k => k.Key, k => (IReadOnlyDictionary<string, double>)Over(k.Value, null), StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in abilities ?? new Dictionary<string, IReadOnlyDictionary<string, double>>())
+            ab[k] = Over(ab.TryGetValue(k, out var old) ? old : new Dictionary<string, double>(), v);
+        var tg = new Dictionary<string, string>(b.Tags, StringComparer.OrdinalIgnoreCase);
+        foreach (var (k, v) in tags ?? new Dictionary<string, string>()) { if (string.IsNullOrWhiteSpace(v)) tg.Remove(k); else tg[k] = v; }
         return new Weights(Over(b.Origins, origins), uc, signals ?? b.Signals, Over(b.Quantization, quantization), ranking ?? b.Ranking,
-                           anchors is { Count: > 0 } ? anchors : b.Anchors, Over(b.FrozenCaps ?? new Dictionary<string, double>(), frozenCaps));
+                           anchors is { Count: > 0 } ? anchors : b.Anchors, Over(b.FrozenCaps ?? new Dictionary<string, double>(), frozenCaps), ab, tg);
     }
 
     /// <summary>The range checks (an invalid set is refused, the last valid one stays).</summary>
@@ -94,6 +111,14 @@ public sealed record Weights(
                 if (w is < 0 or > 1) e.Add($"Weights:UseCases:{uc}:{b}: must be between 0 and 1");
             }
         }
+        foreach (var (uc, abs) in Abilities)
+            foreach (var (a, wt) in abs)
+            {
+                if (!System.Text.RegularExpressions.Regex.IsMatch(a, "^[a-z0-9_-]{1,40}$")) e.Add($"Weights:UseCases:{uc}:Abilities:{a}: invalid ability id");
+                if (wt is < 0 or > 1) e.Add($"Weights:UseCases:{uc}:Abilities:{a}: must be between 0 and 1");
+            }
+        foreach (var (t, a) in Tags)
+            if (!System.Text.RegularExpressions.Regex.IsMatch(a, "^[a-z0-9_-]{1,40}(,[a-z0-9_-]{1,40})*$")) e.Add($"Capabilities:Tags:{t}: '{a}' is not an ability id (or a comma-separated list)");
         var s = Signals;
         if (s.EstimateTrust is < 0 or > 1) e.Add("Weights:Signals:EstimateTrust: must be between 0 and 1");
         if (s.SizeTermPerDoubling is < 0 or > 5) e.Add("Weights:Signals:SizeTermPerDoubling: must be between 0 and 5");
@@ -102,6 +127,8 @@ public sealed record Weights(
         if (s.RunGoodBonus is < 0 or > 20) e.Add("Weights:Signals:RunGoodBonus: must be between 0 and 20");
         if (s.RunMaxPenalty is < 0 or > 100) e.Add("Weights:Signals:RunMaxPenalty: must be between 0 and 100");
         if (s.RecentBonus is < 0 or > 20 || s.FairlyRecentBonus is < 0 or > 20) e.Add("Weights:Signals:RecentBonus/FairlyRecentBonus: must be between 0 and 20");
+        if (s.CuratedCapabilityBonus is < 0 or > 20) e.Add("Weights:Signals:CuratedCapabilityBonus: must be between 0 and 20");
+        if (s.VendorCapabilityWeight is < 0 or > 1 || s.UnknownAbilityPenalty is < 0 or > 1) e.Add("Weights:Signals:VendorCapabilityWeight/UnknownAbilityPenalty: must be between 0 and 1");
         if (s.FlakyToolPenalty is < 0 or > 50 || s.UnknownToolsPenalty is < 0 or > 50) e.Add("Weights:Signals:FlakyToolPenalty/UnknownToolsPenalty: must be between 0 and 50");
         foreach (var (k, v) in Quantization)
             if (v is < 0 or > 0.9) e.Add($"Weights:Quantization:{k}: the penalty must be between 0 and 0.9");

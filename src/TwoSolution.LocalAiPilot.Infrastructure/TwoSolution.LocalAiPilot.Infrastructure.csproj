@@ -4,6 +4,13 @@
     <ProjectReference Include="../TwoSolution.LocalAiPilot.Abstractions/TwoSolution.LocalAiPilot.Abstractions.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- the Source Protocol v1 schemas (ADR 0003): records are checked against them -->
+    <EmbeddedResource Include="../../spec/schemas/*.json" LogicalName="spec.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../spec/schemas/eee/eval.schema.json" LogicalName="spec.eee.eval.schema.json" />
+    <EmbeddedResource Include="Bundled/base-model-overrides.json" LogicalName="bundled.base-model-overrides.json" />
+    <EmbeddedResource Include="Bundled/whichllm/aa_names.json" LogicalName="bundled.whichllm.aa_names.json" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="TwoSolution.LocalAiPilot.UnitTests" />
   </ItemGroup>
 </Project>

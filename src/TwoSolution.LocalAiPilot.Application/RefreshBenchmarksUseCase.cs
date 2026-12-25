@@ -21,10 +21,10 @@ public sealed class RefreshBenchmarksUseCase(PilotPorts ports)
 
     /// <summary>The enabled benchmark sources due: never fetched, or older than their Refresh interval; a failed
     /// source is retried after a day.</summary>
-    IReadOnlyList<ConfiguredSource> Due(SnapshotData? s)
+    async Task<IReadOnlyList<ConfiguredSource>> DueAsync(SnapshotData? s, CancellationToken ct)
     {
         var now = ports.Clock.UtcNow;
-        return [.. SourceReader.Enabled(ports.Sources, SourceKinds.Benchmark).Where(x =>
+        return [.. (await SourceReader.EnabledAsync(ports.Sources, SourceKinds.Benchmark, ct)).Where(x =>
         {
             var run = s?.Runs?.GetValueOrDefault(x.Id);
             var last = Parse(run?.LastRefresh) ?? (s?.Sources.Any(y => y.Source.Id == x.Id) == true ? Parse(s.Fetched) : null);
@@ -37,13 +37,13 @@ public sealed class RefreshBenchmarksUseCase(PilotPorts ports)
     /// <summary>Refreshes the sources that are due; -> null when none is.</summary>
     public async Task<Outcome<SnapshotSummary>?> RunIfDueAsync(CancellationToken ct = default)
     {
-        var due = Due(await ports.Store.LoadSnapshotAsync(ct));
+        var due = await DueAsync(await ports.Store.LoadSnapshotAsync(ct), ct);
         return due.Count == 0 ? null : await RefreshAsync(due, ct);
     }
 
     /// <summary>Refreshes every enabled benchmark source now.</summary>
-    public Task<Outcome<SnapshotSummary>> ExecuteAsync(CancellationToken ct = default)
-        => RefreshAsync([.. SourceReader.Enabled(ports.Sources, SourceKinds.Benchmark)], ct);
+    public async Task<Outcome<SnapshotSummary>> ExecuteAsync(CancellationToken ct = default)
+        => await RefreshAsync(await SourceReader.EnabledAsync(ports.Sources, SourceKinds.Benchmark, ct), ct);
 
     async Task<Outcome<SnapshotSummary>> RefreshAsync(IReadOnlyList<ConfiguredSource> sources, CancellationToken ct)
     {
@@ -75,7 +75,7 @@ public sealed class RefreshBenchmarksUseCase(PilotPorts ports)
             }
         }
         // a disabled or removed source's rows leave the snapshot (switching a source off is honoured at once)
-        var enabled = SourceReader.Enabled(ports.Sources, SourceKinds.Benchmark).Select(x => x.Id).ToHashSet();
+        var enabled = (await SourceReader.EnabledAsync(ports.Sources, SourceKinds.Benchmark, ct)).Select(x => x.Id).ToHashSet();
         var prevData = (prev?.Sources ?? []).Where(x => enabled.Contains(x.Source.Id)).ToDictionary(x => x.Source.Id);
         var merged = Snapshots.Merge([.. prevData.Values.Select(x => Mapping.ToDomain(x, w))], fresh);
         foreach (var id in merged.Refused) runs[id] = runs[id] with { Refused = true, Error = "refresh guard: the new data lost too many rows; the previous data is kept" };

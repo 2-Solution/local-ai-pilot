@@ -17,6 +17,8 @@ public sealed record GalleryModel(string Name, string Description, IReadOnlyList
     public IReadOnlyList<LineageLink> Lineage { get; init; } = [];
     /// <summary>The quantization type a reference table rates this file as (an independent measurement shows it matches that type).</summary>
     public string? RatedQuant { get; init; }
+    /// <summary>Capability evidence from capability sources (their origin), merged with what the entry itself shows.</summary>
+    public IReadOnlyList<CapabilityEvidence> Capabilities { get; init; } = [];
 }
 
 /// <summary>What config.json says about the attention (for the KV cache): layers, KV heads, head size, the sliding

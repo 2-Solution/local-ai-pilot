@@ -125,8 +125,8 @@ public static class Selection
             if (ModelReading.UnfitReason(m) != "" || Lineage.IsMerge(m.Lineage)) continue;   // positively unfit: a hard filter
             var ctxLen = ModelReading.ContextLength(m) ?? m.ConfigContext;
             if (ctxLen is { } cl && cl < MainMinContext) continue;
-            var has = ModelReading.Abilities(m);
-            var share = FitShare(has, cats);
+            var caps = Scoring.CapabilitiesOf(name, m, ctx);
+            var share = Capabilities.Fit(caps, cats, ctx.W);
             var assumed = trusted.Contains(name) && ModelReading.AbilitiesUnknown(m);
             if (assumed) share = 1.0;                                     // the model that runs: unknown is not unfit
             var p = ModelReading.SizeParams(gname) ?? 0;
@@ -140,7 +140,7 @@ public static class Selection
             var (fam, ver) = ModelReading.Generation(gname);
             var (card, note) = ModelReading.QualityScore(m);
             var tier = ModelReading.QualityTier(m);
-            var score = Scoring.Score(name, m, Scoring.Estimate(share, tier, p, card), ctx, 0, tokS, p);
+            var score = Scoring.Score(name, m, Scoring.Estimate(share, tier, p, card), ctx, 0, tokS, p, caps);
             var filters = new List<Coded>
             {
                 Coded.Of("memory", ("need_gb", size), ("budget_gb", R1(Memory.MainBudget(t)))),
@@ -148,7 +148,7 @@ public static class Selection
                 Coded.Of("not_rated_bad"),
             };
             if (tokS is not null) filters.Add(Coded.Of("speed", ("tok_s", tokS), ("min", ctx.W.Ranking.MinTokPerSec)));
-            outp.Add(new Candidate(name, gname, p, size, ModelReading.Sorted(has), share, m.Installed || variants.Count > 0, assumed,
+            outp.Add(new Candidate(name, gname, p, size, ModelReading.Sorted(caps.Where(c => c.Value.Value == CapabilityValue.Has).Select(c => c.Key)), share, m.Installed || variants.Count > 0, assumed,
                                    tier, card, note, fam, ver, score, filters)
             {
                 ActiveB = activeB, TokS = tokS, SpeedConfidence = conf, Context = ctxLen, ReleaseDate = m.ReleaseDate,
@@ -199,8 +199,9 @@ public static class Selection
             var (q, note) = ModelReading.FallbackQuality(m);
             if (q < 0 && !trusted) continue;                         // nothing shows: large but possibly weak
             if (Lineage.IsMerge(m.Lineage)) continue;
-            var has = ModelReading.Abilities(m);
-            var noTools = toolCases && !has.Contains("code") && !has.Contains("tools") && !trusted && probe != ToolProbe.Ok;
+            var caps = Scoring.CapabilitiesOf(name, m, ctx);
+            bool Shows(string a) => caps.TryGetValue(a, out var e) && e.Value == CapabilityValue.Has;
+            var noTools = toolCases && !Shows("code") && !Shows("tools") && !trusted && probe != ToolProbe.Ok;
             var ctxLen = ModelReading.ContextLength(m) ?? m.ConfigContext;
             if (ctxLen is { } cl && cl < FallbackMinContext) continue;
             var need = Memory.Footprint(m, null, null, context);
@@ -208,10 +209,10 @@ public static class Selection
             var pl = Memory.Place(need, t, mainGb);
             var (speed, conf) = Speed(m, name, activeB, pl, t, moe, ctx);
             if (speed is null || speed < ctx.W.Ranking.MinTokPerSec) continue;
-            var share = trusted ? 1.0 : FitShare(has, cats);
+            var share = trusted ? 1.0 : Capabilities.Fit(caps, cats, ctx.W);
             var tier = ModelReading.QualityTier(m);
             var penalty = (noTools ? ctx.W.Signals.UnknownToolsPenalty : 0) + (toolCases && probe == ToolProbe.Flaky ? ctx.W.Signals.FlakyToolPenalty : 0);
-            var score = Scoring.Score(name, m, Scoring.Estimate(share, tier, p.Value, q), ctx, penalty, speed, p);
+            var score = Scoring.Score(name, m, Scoring.Estimate(share, tier, p.Value, q), ctx, penalty, speed, p, caps);
             var (fam, ver) = ModelReading.Generation(name);
             var filters = new List<Coded>
             {
@@ -220,7 +221,7 @@ public static class Selection
                 Coded.Of("not_unfit"),
                 Coded.Of("not_rated_bad"),
             };
-            var cand = new Candidate(name, name, p.Value, need, ModelReading.Sorted(has), share, m.Installed, trusted, tier, q, note, fam, ver, score, filters)
+            var cand = new Candidate(name, name, p.Value, need, ModelReading.Sorted(caps.Where(c => c.Value.Value == CapabilityValue.Has).Select(c => c.Key)), share, m.Installed, trusted, tier, q, note, fam, ver, score, filters)
             {
                 ActiveB = activeB, Placement = pl, TokS = speed, SpeedConfidence = conf, Context = ctxLen, ToolProbe = probe,
                 ReleaseDate = m.ReleaseDate, FitBand = Domain.FitBand.Of(need.Value, budget),
