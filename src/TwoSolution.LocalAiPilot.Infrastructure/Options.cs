@@ -104,11 +104,16 @@ public sealed class DatabaseOptions
         return e;
     }
 
-    /// <summary>The effective connection string; SQLite defaults to local-ai-pilot.db in the data folder.</summary>
+    /// <summary>The effective connection string; SQLite defaults to local-ai-pilot.db in the data folder. The
+    /// default is an absolute path with Mode=ReadWriteCreate: a bare relative "Data Source=" makes EF Core's
+    /// migration machinery fail with "unable to open database file" whenever the working directory is not the
+    /// data folder (observed on the service host, 25.12.2026), and Microsoft.Data.Sqlite 10 rejects the
+    /// "Directory=" keyword (its error points to the absolute-path workaround).</summary>
     public string Connection(string dataDir)
     {
         if (!string.IsNullOrWhiteSpace(ConnectionString)) return ConnectionString;
         if (!string.IsNullOrWhiteSpace(ConnectionStringFile)) return File.ReadAllText(ConnectionStringFile).Trim();
-        return $"Data Source={Path.Combine(dataDir, "local-ai-pilot.db")}";
+        var file = Path.GetFullPath(Path.Combine(dataDir, "local-ai-pilot.db"));
+        return $"Data Source={file};Mode=ReadWriteCreate";
     }
 }
