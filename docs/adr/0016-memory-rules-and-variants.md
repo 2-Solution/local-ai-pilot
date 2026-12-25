@@ -38,3 +38,21 @@ models that spill into RAM; neither proposes a fallback.
    (evidence tier `base_model`) loses `Weights:Signals:DerivativeDiscount` (default 0.15) of the inherited benchmark
    level, in proportion to the inherited share of the used benchmark weight. Fine-tunes no longer rank like their
    measured base model; a fine-tune with its own rows is not affected.
+5. **Close calls.** After ranking, when other main candidates score within `CloseCallMargin` (default 5 points) of the
+   recommendation and differ from it clearly on a trade-off axis - speed (1.5x, `CloseCallSpeedRatio`), quality
+   without the speed factor (3 points, `CloseCallQualityGap`), fully on the GPU against a RAM spill, full context
+   against a reduced context or KV cache, footprint (1.5x, `CloseCallSizeRatio`) - the plan carries up to
+   `MaxVariants` (default 3) labelled choices from the Pareto front: `fastest`, `most_accurate`, `smallest`,
+   `balanced`, each with score, quality, tok/s, size, placement, load settings and coded trade-offs against the
+   recommendation, which stays marked; the plan note `close_call` says the decision was close. A clear decision (no
+   candidate within the margin, or none that differs clearly) returns no variants. Choosing a variant is an ordinary
+   apply with its name as the main model. The scenario report counts the close calls.
+
+## Consequences
+
+- Small GPUs and unified-memory machines get the strong MoE models the other tools already propose there, at a speed
+  the estimate can stand behind; the fallback can be the strongest model the machine holds.
+- Callers must apply the load settings (context, KV cache) to keep the memory promise, and show `unloads_main` and
+  `close_call` to the operator (aipc: the use-cases page and the Autopilot suggestion offer the variants).
+- Every threshold is a Weights setting; the scenario harness reruns after the change (new round in
+  docs/evaluation/scenario-report.md).

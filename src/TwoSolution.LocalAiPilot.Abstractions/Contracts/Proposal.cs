@@ -11,7 +11,19 @@ public sealed record HardwareData(int Gpus, double VramGb, double VramOtherGb, d
                                   double Headroom, double VramHeldGb, double? GpuBwGbs, double? RamBwGbs, double GpuFreeGb);
 
 public sealed record PlanData(CandidateData? Main, CandidateData? Fallback, IReadOnlyList<string> Notes, double FallbackBudgetGb,
-                              IReadOnlyList<MemoryRowData> Memory, bool BenchmarkMode);
+                              IReadOnlyList<MemoryRowData> Memory, bool BenchmarkMode)
+{
+    /// <summary>True when the decision was close: `variants` then holds the choices (ADR 0016).</summary>
+    public bool CloseCall { get; init; }
+    /// <summary>A close call's choices for the main model (empty when the decision is clear), the recommendation marked.</summary>
+    public IReadOnlyList<VariantData> Variants { get; init; } = [];
+}
+
+/// <summary>One choice of a close call: label (fastest, balanced, most_accurate, smallest), the recommendation flag, the
+/// numbers (score, quality without the speed factor, tok/s, size, placement, load settings) and the coded trade-offs
+/// against the recommendation. Applying a variant = POST /api/v1/apply with its `name` as main.</summary>
+public sealed record VariantData(string Label, bool Recommended, string Name, double Score, double Quality, double? TokS, double? SizeGb,
+                                 PlacementData? Placement, int? Context, string KvCache, IReadOnlyList<IReadOnlyDictionary<string, object?>> Tradeoffs);
 
 public sealed record MemoryRowData(string Memory, double CapacityGb, double UsableGb, double MainGb, double FallbackGb, double OtherGb, double FreeGb);
 

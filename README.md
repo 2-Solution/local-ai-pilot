@@ -101,7 +101,10 @@ The proposal is computed in ten steps (details and every number in [ADR 0002](do
    on a CPU machine). The architecture decides ([ADR 0013](docs/adr/0013-architecture-aware-fit-and-speed.md)): every
    expert of a MoE is resident; only attention layers hold a KV cache (hybrid linear-attention/Mamba models need far
    less), MLA keeps one small latent per layer, sliding-window layers are capped at the window; vision projectors and
-   MTP heads add memory. The fallback may use what the main model leaves on the GPU plus the RAM.
+   MTP heads add memory. A tight model is tried with a q8_0 KV cache and a smaller context (down to 8k) before a weaker
+   one is chosen; a main model that still does not fit the GPU may spill into RAM if it stays fast enough (the result
+   names the split and the load settings). The fallback may use the whole GPU and RAM; one that fits only with the main
+   model unloaded is marked `unloads_main` ([ADR 0016](docs/adr/0016-memory-rules-and-variants.md)).
 4. **Speed.** Tokens per second follow the bytes a token reads over the memory bandwidth: the active weights (a MoE
    reads only its picked experts, attention and shared parts) plus the KV cache, with experts that do not fit the GPU
    offloaded to RAM first, extra costs for GPU/CPU and multi-GPU splits and MoE routing. A model whose active size
@@ -119,7 +122,10 @@ The proposal is computed in ten steps (details and every number in [ADR 0002](do
 8. **Tool probe.** Five real tool calls through your runtime: a model whose tool calls break is never the fallback.
 9. **Pareto.** A model that another one beats on quality, speed and memory together is dropped.
 10. **Keep or switch.** What runs stays unless a candidate is better by at least 10 points (20 if you rated the running
-    one "good"). A gain that rests only on estimates never switches away on its own.
+    one "good"). A gain that rests only on estimates never switches away on its own. When the decision is **close**
+    (other candidates within 5 points that differ clearly in speed, quality, GPU vs RAM, context or size), the proposal
+    says `close_call` and offers up to three labelled variants - e.g. *fastest*, *balanced*, *most accurate* - with
+    their numbers and trade-offs; the recommendation stays marked, you pick one. A clear decision has no variants.
 
 **What LocalAI knows counts.** The LocalAI gallery tags its models (`coding`, `function-calling`, `long-context`,
 `reasoning`, ...). LocalAiPilot reads those tags as *curated* capability evidence and merges them with everything else
@@ -187,7 +193,7 @@ returned or logged.
 | recommendation | `GET /api/v1/usecases` | the use cases and the abilities each needs |
 | | `PUT /api/v1/selection` | select use cases `{"selected": ["programming", "legal"]}` |
 | | `GET /api/v1/state` | selection, applied setup, waiting switch, ratings, probe results |
-| | `GET /api/v1/proposal` | main + fallback with signals, comparison with what runs, memory graphic, `proposal_id` |
+| | `GET /api/v1/proposal` | main + fallback with signals, comparison with what runs, memory graphic, `proposal_id`; on a close call `plan.close_call` and `plan.variants` (label, recommended, numbers, trade-offs) |
 | switch | `POST /api/v1/apply` | `{"main", "fallback", "who", "proposal_id"}` → 202; 409 `proposal_changed`; 503 `localai_not_connected` / `host_actions_not_configured` |
 | | `POST /api/v1/revert` | back to the previous setup |
 | | `POST /api/v1/cancel` | cancel a waiting switch |

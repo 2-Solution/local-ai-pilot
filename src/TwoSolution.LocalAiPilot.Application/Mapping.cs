@@ -92,6 +92,10 @@ internal static class Mapping
                                                      s.ScaleVersion, s.Tier, s.Weight, s.License, s.Label, s.Confidence, s.Deciding,
                                                      s.Category, s.Origin, s.Attribution, s.UseCaseWeight, s.SourceWeight);
 
+    public static VariantData ToData(Variant v) => new(v.Label, v.Recommended, v.Candidate.Name, v.Candidate.Strength,
+        Math.Round(Variants.Quality(v.Candidate), 2), v.Candidate.TokS, v.Candidate.SizeGb, ToData(v.Candidate.Placement), v.Candidate.LoadContext,
+        v.Candidate.KvCache, [.. v.Tradeoffs.Select(ToData)]);
+
     public static PlacementData? ToData(Placement? p) => p is null ? null : new(p.GpuGb, p.RamGb);
 
     public static CandidateData ToData(Candidate c, StatusData status, BenchmarkBook? book, string? rating) => new(

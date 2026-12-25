@@ -142,4 +142,40 @@ public sealed class MemoryRulesTests
                     Weights.Default.Quantization, Weights.Default.Ranking, Weights.Default.Anchors).Validate()
             .ShouldContain(e => e.StartsWith("Weights:Signals:DerivativeDiscount", StringComparison.Ordinal));
     }
+
+    // --- 5. close calls: a few labelled variants instead of one answer --------------------------------------------
+
+    static Weights Close(double margin) => With(Weights.Default.Ranking with { CloseCallMargin = margin });
+
+    [Fact]
+    public void ACloseCallOffersLabelledVariantsWithTheirTradeoffs()
+    {
+        var g = new[] { M("moe-30b-a3b-instruct", size: "18GB"), M("small-4b-instruct", size: "3GB") };
+        var p = Plan([], g, [], Gpu8, weights: Close(50));
+        p.CloseCall.ShouldBeTrue();
+        p.Notes.ShouldContain("close_call");
+        p.Variants.Count.ShouldBe(2);
+        p.Variants.Count(v => v.Recommended).ShouldBe(1);
+        p.Variants.Single(v => v.Recommended).Candidate.Name.ShouldBe(p.Main!.Name);
+        p.Variants.Select(v => v.Label).Distinct().Count().ShouldBe(2);
+        var other = p.Variants.Single(v => !v.Recommended);
+        other.Tradeoffs.ShouldNotBeEmpty();
+        // the two differ on speed, placement and footprint: each axis is named
+        var codes = other.Tradeoffs.Select(t => t.Code).ToList();
+        (codes.Contains("faster") || codes.Contains("slower")).ShouldBeTrue();
+        (codes.Contains("fits_gpu") || codes.Contains("uses_ram")).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void AClearDecisionHasNoVariants()
+    {
+        var g = new[] { M("moe-30b-a3b-instruct", size: "18GB"), M("small-4b-instruct", size: "3GB") };
+        var p = Plan([], g, [], Gpu8, weights: Close(0));
+        p.CloseCall.ShouldBeFalse();
+        p.Variants.ShouldBeEmpty();
+        p.Notes.ShouldNotContain("close_call");
+        // close in score but alike on every axis: no artificial variants
+        var twins = new[] { M("alpha-moe-30b-a3b-instruct", size: "5GB"), M("beta-moe-30b-a3b-instruct", size: "5GB") };
+        Plan([], twins, [], Gpu8, weights: Close(50)).Variants.ShouldBeEmpty();
+    }
 }

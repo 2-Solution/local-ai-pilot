@@ -41,7 +41,12 @@ public sealed record ActiveSetup(string? Main, string? Fallback);
 /// <summary>The proposal: main + fallback, or what is missing and why; the running models' candidates for the
 /// explanation; the memory graphic.</summary>
 public sealed record Plan(Candidate? Main, Candidate? Fallback, IReadOnlyList<string> Notes, double FallbackBudgetGb,
-                          Candidate? RunningMain, Candidate? RunningFallback, IReadOnlyList<MemoryRow> Memory, bool BenchmarkMode);
+                          Candidate? RunningMain, Candidate? RunningFallback, IReadOnlyList<MemoryRow> Memory, bool BenchmarkMode)
+{
+    /// <summary>The choices of a close call for the main model (ADR 0016); empty when the decision is clear.</summary>
+    public IReadOnlyList<Variant> Variants { get; init; } = [];
+    public bool CloseCall => Variants.Count > 1;
+}
 
 /// <summary>The input of a plan.</summary>
 public sealed record PlanInput(
@@ -335,6 +340,8 @@ public static class Selection
         if (estOnly) notes.Add("estimate_only_kept");
         if (i.Gallery.Count == 0) notes.Add("gallery_unavailable");
         if (main is null) notes.Add("no_candidate");
+        var variants = Variants.Of(main, cands, rk);
+        if (variants.Count > 1) notes.Add("close_call");
         var mainGb = main?.SizeGb ?? 0;
         if (main is not null) main = main with { Placement = main.Placement ?? Memory.Place(mainGb > 0 ? mainGb : null, t) };
         var mainGpu = main?.Placement?.GpuGb ?? 0;
@@ -359,7 +366,8 @@ public static class Selection
             : FallbackOf(cats, i.Installed, t, main?.Name, ctx, i.Exclude, i.Gallery, mainGpu, 0, active.Fallback, mainRam, [], double.MaxValue, cloudModels);
         if (runningFb is not null && !ModelReading.SameModel(runningFb.Name, active.Fallback)) runningFb = null;
         return new Plan(main, fb, notes, rk.FallbackMayUnloadMain ? Memory.FallbackBudget(t) : Memory.FallbackBudget(t, mainGpu, mainRam), runningMain, runningFb,
-                        MemoryGraphic.Rows(t, main?.Placement, fb?.Placement), ctx.BenchmarkMode);
+                        MemoryGraphic.Rows(t, main?.Placement, fb?.Placement), ctx.BenchmarkMode)
+        { Variants = [.. variants.Select(v => v.Recommended && main is not null ? v with { Candidate = main } : v)] };
     }
 
     /// <summary>The fallback the routed chain really uses: its last failover target that is no cloud model.</summary>

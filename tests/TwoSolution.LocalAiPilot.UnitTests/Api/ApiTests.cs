@@ -193,6 +193,15 @@ public sealed class ApiTests : IDisposable
     }
 
     [Fact]
+    public async Task TheProposalSaysWhetherTheCallWasClose()
+    {
+        var p = JsonNode.Parse(await app.Authorized().GetStringAsync("/api/v1/proposal", Ct))!;
+        p["plan"]!["close_call"]!.GetValue<bool>().ShouldBeFalse();
+        p["plan"]!["variants"]!.AsArray().ShouldBeEmpty();
+        (await app.CreateClient().GetStringAsync("/openapi/v1.json", Ct)).ShouldContain("VariantData");
+    }
+
+    [Fact]
     public async Task TheSelectionIsStored()
     {
         var c = app.Authorized();

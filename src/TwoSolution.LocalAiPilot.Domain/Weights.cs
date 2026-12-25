@@ -14,7 +14,9 @@ public sealed record SignalWeights(
 /// points), and a tight model may load with a smaller context (down to MinContextTokens) and a q8_0 KV cache.</summary>
 public sealed record RankingWeights(double SwitchMargin = 10, double GoodMargin = 10, double MinTokPerSec = 5, double SoftSpeedTokPerSec = 8,
                                     bool MainMayUseRam = true, bool FallbackMayUnloadMain = true, double FallbackUnloadPenalty = 5,
-                                    int MinContextTokens = 8192, bool KvCacheQ8 = true);
+                                    int MinContextTokens = 8192, bool KvCacheQ8 = true,
+                                    double CloseCallMargin = 5, int MaxVariants = 3, double CloseCallSpeedRatio = 1.5,
+                                    double CloseCallQualityGap = 3, double CloseCallSizeRatio = 1.5);
 
 /// <summary>Every weight of the scoring, with the defaults in code; the operator overrides single values (section
 /// Weights). Origins: the default trust per source origin. UseCases: per use case the weight per benchmark id
@@ -152,6 +154,10 @@ public sealed record Weights(
         if (r.SoftSpeedTokPerSec < r.MinTokPerSec || r.SoftSpeedTokPerSec > 200) e.Add("Weights:Ranking:SoftSpeedTokPerSec: must be between MinTokPerSec and 200");
         if (r.FallbackUnloadPenalty is < 0 or > 50) e.Add("Weights:Ranking:FallbackUnloadPenalty: must be between 0 and 50");
         if (r.MinContextTokens is < 2048 or > 1048576) e.Add("Weights:Ranking:MinContextTokens: must be between 2048 and 1048576");
+        if (r.CloseCallMargin is < 0 or > 50) e.Add("Weights:Ranking:CloseCallMargin: must be between 0 and 50");
+        if (r.MaxVariants is < 1 or > 5) e.Add("Weights:Ranking:MaxVariants: must be between 1 and 5");
+        if (r.CloseCallSpeedRatio is < 1 or > 10 || r.CloseCallSizeRatio is < 1 or > 10) e.Add("Weights:Ranking:CloseCallSpeedRatio/CloseCallSizeRatio: must be between 1 and 10");
+        if (r.CloseCallQualityGap is < 0 or > 50) e.Add("Weights:Ranking:CloseCallQualityGap: must be between 0 and 50");
         if (s.DerivativeDiscount is < 0 or > 0.9) e.Add("Weights:Signals:DerivativeDiscount: must be between 0 and 0.9");
         e.AddRange(Consensus.Validate());
         return e;

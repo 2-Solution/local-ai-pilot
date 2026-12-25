@@ -32,7 +32,11 @@ public sealed class ProposeUseCase(PilotPorts ports, ILogger<ProposeUseCase>? lo
             i.UseCases, UseCaseCatalog.Key(i.UseCases), Findings.ProposalId(i.UseCases, plan.Main?.Name, plan.Fallback?.Name),
             new ActiveData(i.Active?.Main, i.Active?.Fallback), Mapping.ToData(i.Tier),
             new PlanData(Cand(plan.Main, "main"), Cand(plan.Fallback, "fallback"), plan.Notes, plan.FallbackBudgetGb,
-                         [.. plan.Memory.Select(Mapping.ToData)], plan.BenchmarkMode),
+                         [.. plan.Memory.Select(Mapping.ToData)], plan.BenchmarkMode)
+            {
+                CloseCall = plan.CloseCall,
+                Variants = [.. plan.Variants.Select(Mapping.ToData)],
+            },
             new CompareData(Mapping.ToData(cmp.Main), Mapping.ToData(cmp.Fallback), cmp.Optimal),
             Mapping.ToData(l.State), l.Catalog, Loader.Summary(l.Snapshot, l.Book));
         return new Result(data, plan, l);
