@@ -34,3 +34,7 @@ models that spill into RAM; neither proposes a fallback.
    8192); only then is the RAM spill of rule 2 tried. The chosen setting is part of the result (`load`: context, KV
    cache, reduced; filter `load_settings`) so the caller can write it into the runtime's model config (LocalAI
    `context_size`, `cache_type_k`/`cache_type_v`). vLLM models are sized by `gpu_memory_utilization` and never reduced.
+4. **Derivatives.** A fine-tune or adapter that has no benchmark row of its own and inherits its base model's values
+   (evidence tier `base_model`) loses `Weights:Signals:DerivativeDiscount` (default 0.15) of the inherited benchmark
+   level, in proportion to the inherited share of the used benchmark weight. Fine-tunes no longer rank like their
+   measured base model; a fine-tune with its own rows is not affected.

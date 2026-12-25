@@ -122,4 +122,24 @@ public sealed class MemoryRulesTests
         Memory.MainFit(m, Gpu24, mayUseRam: false, minContext: 32768, kvQ8: false).Fits.ShouldBeFalse();
         Memory.MainFit(M("dense-32b-instruct", size: "15GB"), Gpu24).Reduced.ShouldBeFalse();     // fits as configured
     }
+
+    // --- 4. inherited base-model values are discounted ------------------------------------------------------------
+
+    [Fact]
+    public void AFineTuneWithoutOwnValuesRanksBelowItsMeasuredBase()
+    {
+        var book = Book([.. Filler(BenchmarkCatalog.ArenaOverall, "lmarena"), new BenchmarkRow("epoch", BenchmarkCatalog.Eci, "base-8b", 190)]);
+        var tune = M("tune-8b", size: "5GB") with { Lineage = [new LineageLink("someone/tune-8b", Relation.Self, 0), new LineageLink("base-8b", Relation.Finetune, 1)] };
+        var ctx = new ScoringContext([], book);
+        var with = Scoring.Score("tune-8b", tune, 40, ctx);
+        var none = Scoring.Score("tune-8b", tune, 40, new ScoringContext([], book, Weights: Weights.Merge(Weights.Default,
+                                 signals: Weights.Default.Signals with { DerivativeDiscount = 0 })));
+        Scoring.InheritedShare([.. with.Evidence.Select(e => (e, 1.0))]).ShouldBe(1);
+        with.BenchPart.ShouldBeLessThan(none.BenchPart);
+        with.BenchPart.ShouldBe(Math.Round((with.Bench * (1 - Weights.Default.Signals.DerivativeDiscount) * Math.Sqrt(with.Coverage) * with.TierWeight
+                                            + with.SizeTerm) * (1 - with.QuantPenalty), 2), 0.02);
+        new Weights(Weights.Default.Origins, Weights.Default.UseCases, Weights.Default.Signals with { DerivativeDiscount = 0.95 },
+                    Weights.Default.Quantization, Weights.Default.Ranking, Weights.Default.Anchors).Validate()
+            .ShouldContain(e => e.StartsWith("Weights:Signals:DerivativeDiscount", StringComparison.Ordinal));
+    }
 }

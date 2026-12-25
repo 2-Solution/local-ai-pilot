@@ -235,6 +235,13 @@ public static class Scoring
         return total <= 0 ? 0 : used.Where(u => u.E.Tier is EvidenceTier.Direct or EvidenceTier.Vendor).Sum(u => u.Weight) / total;
     }
 
+    /// <summary>The share of the used benchmark weight inherited from a fine-tune's base model (ADR 0016).</summary>
+    public static double InheritedShare(IReadOnlyList<(Evidence E, double Weight)> used)
+    {
+        var total = used.Sum(u => u.Weight);
+        return total <= 0 ? 0 : used.Where(u => u.E.Tier == EvidenceTier.BaseModel).Sum(u => u.Weight) / total;
+    }
+
     public static ScoreCard Score(string name, GalleryModel m, double estimate, ScoringContext ctx, double penalty = 0,
                                   double? tokS = null, double? totalParamsB = null, IReadOnlyDictionary<string, CapabilityEvidence>? caps = null)
     {
@@ -243,7 +250,7 @@ public static class Scoring
         (string, CapabilityEvidence, double, double)? conflict = null;
         var evidence = new List<Evidence>();
         var profileWeights = new Dictionary<string, double>();
-        double coverage = 0, tierW = 0, bench = 0, ownShare = 0;
+        double coverage = 0, tierW = 0, bench = 0, ownShare = 0, inherited = 0;
         if (ctx.Book is { IsEmpty: false } book)
         {
             var id = ModelIdentity.Of(name, m);
@@ -253,6 +260,7 @@ public static class Scoring
             var ps = ForUseCases(ctx.UseCases, Find, ctx.W);
             coverage = ps.Coverage; tierW = ps.TierWeight; bench = ps.Value;
             ownShare = OwnShare(ps.Used);
+            inherited = InheritedShare(ps.Used);
             evidence.AddRange(ps.Used.Select(u => u.E));
             foreach (var (e, pw) in ps.Used) profileWeights[e.Benchmark] = profileWeights.GetValueOrDefault(e.Benchmark) + pw;
             // the LocalAI gallery's classification against the use case's own benchmarks
@@ -278,7 +286,9 @@ public static class Scoring
         {
             sizeTerm = R2(w.SizeTermPerDoubling * Math.Log2(Math.Max(1, totalParamsB ?? ModelReading.SizeParams(m.Name, m.Description) ?? 1)));
             qp = quant.Penalty;
-            benchPart = R2((bench * Math.Sqrt(coverage) * tierW + sizeTerm) * (1 - qp));
+            // a fine-tune that has no value of its own and inherits its base model's loses DerivativeDiscount of it (ADR 0016)
+            var derived = 1 - w.DerivativeDiscount * inherited;
+            benchPart = R2((bench * derived * Math.Sqrt(coverage) * tierW + sizeTerm) * (1 - qp));
         }
         var trust = ctx.BenchmarkMode ? w.EstimateTrust : 1.0;
         // the uncovered share: without a benchmark the heuristic at EstimateTrust; with one, the model's own measured
