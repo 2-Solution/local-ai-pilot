@@ -18,7 +18,7 @@ public sealed record Comparison(RoleComparison Main, RoleComparison Fallback)
 public sealed record Signal(string Kind, string? Source = null, string? SourceName = null, string? Benchmark = null, string? Model = null,
                             double? Raw = null, double? Value = null, string? Url = null, string? Date = null, string? ScaleVersion = null,
                             string? Tier = null, double? Weight = null, string? License = null, string? Label = null, string? Confidence = null,
-                            bool Deciding = false);
+                            bool Deciding = false, string? Category = null, string? Origin = null, string? Attribution = null);
 
 /// <summary>Why the proposal is better than what runs and what it costs (step 10).</summary>
 public static class Explanation
@@ -131,10 +131,11 @@ public static class Explanation
             outp.Add(new Signal("benchmark", e.Source.Id, e.Source.Name, e.Benchmark, e.Row.Model, e.Row.Raw, e.Scaled,
                                 string.IsNullOrEmpty(e.Row.Url) ? e.Source.Url : e.Row.Url,
                                 string.IsNullOrEmpty(e.Row.Date) ? e.Source.AsOf : e.Row.Date, book?.ScaleVersion, e.Tier, e.TierWeight,
-                                e.Source.License, Deciding: s.Deciding == "benchmark" && ReferenceEquals(e, top)));
-        if (s.Runs is { } r) outp.Add(new Signal("run_stats", Value: s.RunAdjustment, Raw: r.Success, Label: $"{r.Runs} runs", Deciding: s.Deciding == "run_stats"));
-        if (c.ToolProbe is { } tp) outp.Add(new Signal("tool_probe", Label: tp));
-        if (rating is not null) outp.Add(new Signal("rating", Label: rating, Deciding: true));
+                                e.Source.License, Deciding: s.Deciding == "benchmark" && ReferenceEquals(e, top),
+                                Category: e.Source.Category, Origin: e.Source.Origin, Attribution: e.Source.Attribution));
+        if (s.Runs is { } r) outp.Add(new Signal("run_stats", Value: s.RunAdjustment, Raw: r.Success, Label: $"{r.Runs} runs", Deciding: s.Deciding == "run_stats", Category: SourceOrigin.Own, Origin: SourceOrigin.Own));
+        if (c.ToolProbe is { } tp) outp.Add(new Signal("tool_probe", Label: tp, Category: SourceOrigin.Own, Origin: SourceOrigin.Own));
+        if (rating is not null) outp.Add(new Signal("rating", Label: rating, Deciding: true, Category: SourceOrigin.Own, Origin: SourceOrigin.Own));
         if (s.EstimatePart > 0 || s.EstimateOnly) outp.Add(new Signal("heuristic", Value: s.Estimate, Label: "estimate", Deciding: s.Deciding == "heuristic"));
         if (c.TokS is { } tok) outp.Add(new Signal("speed", Value: tok, Confidence: c.SpeedConfidence));
         return outp;

@@ -15,6 +15,8 @@ public sealed record GalleryModel(string Name, string Description, IReadOnlyList
     public string? ReleaseDate { get; init; }
     /// <summary>The lineage of the entry (ADR 0002 step 1): the repositories it derives from and how.</summary>
     public IReadOnlyList<LineageLink> Lineage { get; init; } = [];
+    /// <summary>The quantization type a reference table rates this file as (an independent measurement shows it matches that type).</summary>
+    public string? RatedQuant { get; init; }
 }
 
 /// <summary>What config.json says about the attention (for the KV cache): layers, KV heads, head size, the sliding

@@ -82,3 +82,63 @@ public static class Lineage
         => lineage.Where(l => l.Relation is not Relation.Override).OrderBy(l => l.Depth)
                   .Select(l => info(l.Repository)?.Architecture).FirstOrDefault(a => a is not null);
 }
+
+/// <summary>The reference data of the mapping and table sources: aliases (a name as a benchmark knows it -> the model
+/// or repository it stands for; the own override table maps catalog name -> benchmark model the same way) and
+/// quantization ratings (a repository's file of type Quant is rated as RatedAs).</summary>
+public sealed class ReferenceData
+{
+    public static readonly ReferenceData Empty = new([], []);
+    readonly Dictionary<string, string> byName = new(StringComparer.OrdinalIgnoreCase);
+    readonly Dictionary<string, List<string>> byTarget = new(StringComparer.Ordinal);
+    readonly Dictionary<string, List<(string Quant, string RatedAs)>> ratings = new(StringComparer.OrdinalIgnoreCase);
+
+    public int Aliases { get; }
+    public int QuantRatings { get; }
+
+    public ReferenceData(IEnumerable<(string Name, string Target)> aliases, IEnumerable<(string Repository, string Quant, string RatedAs)> quantRatings)
+    {
+        foreach (var (name, target) in aliases)
+        {
+            if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(target)) continue;
+            Aliases++;
+            byName.TryAdd(name.Trim(), target.Trim());
+            var k = ModelKey.Normalize(target);
+            if (k == "") continue;
+            if (!byTarget.TryGetValue(k, out var l)) byTarget[k] = l = [];
+            if (!l.Contains(name.Trim())) l.Add(name.Trim());
+        }
+        foreach (var (repo, quant, rated) in quantRatings)
+        {
+            if (string.IsNullOrWhiteSpace(repo) || string.IsNullOrWhiteSpace(rated)) continue;
+            QuantRatings++;
+            if (!ratings.TryGetValue(repo.Trim(), out var l)) ratings[repo.Trim()] = l = [];
+            l.Add((quant ?? "", rated));
+        }
+    }
+
+    /// <summary>The override of a catalog name (the first alias whose name is the catalog name).</summary>
+    public string? OverrideOf(string catalogName) => byName.TryGetValue(catalogName, out var t) ? t : null;
+
+    /// <summary>The entry with the aliases of its own name and same-weights repositories added as override links, and
+    /// the quantization rating of its repository.</summary>
+    public GalleryModel Apply(GalleryModel m)
+    {
+        var links = m.Lineage.ToList();
+        var keys = new[] { m.Name }.Concat(m.Lineage.Where(l => l.Relation is Relation.Self or Relation.Quantized or Relation.Override).Select(l => l.Repository))
+                                    .Select(ModelKey.Normalize).Where(k => k != "").Distinct().ToList();
+        foreach (var k in keys)
+            if (byTarget.TryGetValue(k, out var names))
+                foreach (var n in names)
+                    if (!links.Any(l => string.Equals(l.Repository, n, StringComparison.OrdinalIgnoreCase))) links.Add(new LineageLink(n, Relation.Override, 0));
+        string? rated = null;
+        foreach (var repo in m.Lineage.Where(l => l.Relation is Relation.Self).Select(l => l.Repository))
+            if (ratings.TryGetValue(repo, out var rs))
+            {
+                var own = Quantization.Detect(m.Name, m.Files)?.Label;
+                rated = rs.FirstOrDefault(r => own is null || string.Equals(Quantization.Detect(r.Quant)?.Label, own, StringComparison.Ordinal)).RatedAs;
+                if (rated is not null) break;
+            }
+        return m with { Lineage = links, RatedQuant = rated ?? m.RatedQuant };
+    }
+}

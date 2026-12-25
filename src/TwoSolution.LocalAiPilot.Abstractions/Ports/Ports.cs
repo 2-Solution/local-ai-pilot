@@ -64,18 +64,21 @@ public interface IHostActions
     Task PlaceAsync(string model, double? ramGb, CancellationToken ct = default);
 }
 
-public sealed record SourceInfo(string Id, string Name, string Url, string License, string AsOf, bool Frozen = false, double? Cap = null);
+/// <summary>A benchmark source as a snapshot keeps it: identity, link, license and attribution, the date of its data,
+/// frozen/cap, its origin and weight, and its benchmark definitions (the profiles are built from them).</summary>
+public sealed record SourceInfo(string Id, string Name, string Url, string License, string AsOf, bool Frozen = false, double? Cap = null,
+                                string Origin = "independent", double? Weight = null, string? Attribution = null,
+                                IReadOnlyList<BenchmarkDefinition>? Benchmarks = null, string Type = "", string Category = SourceCategories.Benchmarks);
 
 public sealed record BenchmarkRowData(string SourceId, string Benchmark, string Model, double Raw, string Url = "", string Date = "",
                                       bool VendorOnly = false, string Variant = "");
 
 public sealed record SourceData(SourceInfo Source, IReadOnlyList<BenchmarkRowData> Rows);
 
-/// <summary>A benchmark source (Epoch AI, LMArena, BFCL, ...). Disabled sources are never fetched.</summary>
+/// <summary>A benchmark source (Epoch AI, LMArena, BFCL, a user's CSV ...). Disabled sources are never fetched.</summary>
 public interface IBenchmarkSource
 {
-    string Id { get; }
-    bool Enabled { get; }
+    SourceDefinition Definition { get; }
     Task<SourceData> FetchAsync(CancellationToken ct = default);
 }
 
@@ -91,7 +94,11 @@ public interface IModelMetadataSource
     Task<RepositoryData?> GetAsync(string repository, CancellationToken ct = default);
 }
 
-public sealed record SnapshotData(string Fetched, IReadOnlyList<SourceData> Sources, IReadOnlyList<string> Refused, IReadOnlyList<string> Unmapped);
+/// <summary>The last refresh of one source: when, how many rows, how many catalog models it has no value for, the error.</summary>
+public sealed record SourceRunData(string? LastRefresh, int Rows, int Unmapped, string? Error, bool Refused = false);
+
+public sealed record SnapshotData(string Fetched, IReadOnlyList<SourceData> Sources, IReadOnlyList<string> Refused, IReadOnlyList<string> Unmapped,
+                                  IReadOnlyDictionary<string, SourceRunData>? Runs = null);
 
 /// <summary>The service's files: state, snapshot, metadata cache, findings.</summary>
 public interface IStateStore
@@ -104,12 +111,6 @@ public interface IStateStore
     Task SaveMetadataAsync(IReadOnlyDictionary<string, RepositoryData> metadata, CancellationToken ct = default);
     Task<FindingsData?> LoadFindingsAsync(CancellationToken ct = default);
     Task SaveFindingsAsync(FindingsData findings, CancellationToken ct = default);
-}
-
-/// <summary>The override table: catalog name -> the model a benchmark knows it as (a repository or benchmark name).</summary>
-public interface IOverrideTable
-{
-    IReadOnlyDictionary<string, string> Overrides { get; }
 }
 
 public interface IClock

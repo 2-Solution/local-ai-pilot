@@ -131,10 +131,11 @@ public static class Scoring
 
     /// <summary>The score of one use case: its benchmarks' renormalised weighted mean; with fewer than two of its
     /// benchmarks found it is averaged with the general profile (which then counts as one more component).</summary>
-    public static ProfileScore Profile(string? useCase, Func<string, Evidence?> find)
+    public static ProfileScore Profile(string? useCase, Func<string, Evidence?> find, BenchmarkProfiles? profiles = null)
     {
-        var general = Over(BenchmarkCatalog.General, find);
-        if (useCase is null || !BenchmarkCatalog.Profiles.TryGetValue(useCase, out var profile))
+        profiles ??= BenchmarkProfiles.Default;
+        var general = Over(profiles.General, find);
+        if (useCase is null || !profiles.Profiles.TryGetValue(useCase, out var profile))
             return general.Weight > 0
                 ? new(R2(general.Sum / general.Weight), Math.Round(general.Weight / general.Total, 3), Math.Round(general.TierSum / general.Weight, 3), general.Used)
                 : new(0, 0, 0, []);
@@ -157,11 +158,12 @@ public static class Scoring
 
     /// <summary>The use-case score over the selected use cases: the mean of their profile scores (none selected: the
     /// general profile).</summary>
-    public static ProfileScore ForUseCases(IReadOnlyList<string> cats, Func<string, Evidence?> find)
+    public static ProfileScore ForUseCases(IReadOnlyList<string> cats, Func<string, Evidence?> find, BenchmarkProfiles? profiles = null)
     {
-        var sel = cats.Where(c => BenchmarkCatalog.Profiles.ContainsKey(c)).Distinct().ToList();
-        if (sel.Count == 0) return Profile(null, find);
-        var ps = sel.Select(c => Profile(c, find)).ToList();
+        profiles ??= BenchmarkProfiles.Default;
+        var sel = cats.Where(c => profiles.Profiles.ContainsKey(c)).Distinct().ToList();
+        if (sel.Count == 0) return Profile(null, find, profiles);
+        var ps = sel.Select(c => Profile(c, find, profiles)).ToList();
         var withData = ps.Where(p => p.Coverage > 0).ToList();
         if (withData.Count == 0) return new(0, 0, 0, []);
         var used = withData.SelectMany(p => p.Used).GroupBy(u => u.E.Benchmark).Select(g => (g.First().E, g.Sum(x => x.Weight))).ToList();
@@ -183,7 +185,7 @@ public static class Scoring
             var gens = NewerGenerations(m.Name, ctx.FamilyVersions);
             var cache = new Dictionary<string, Evidence?>();
             Evidence? Find(string b) => cache.TryGetValue(b, out var e) ? e : cache[b] = book.Lookup(b, id, gens);
-            var ps = ForUseCases(ctx.UseCases, Find);
+            var ps = ForUseCases(ctx.UseCases, Find, ctx.Book?.Profiles);
             coverage = ps.Coverage; tierW = ps.TierWeight; bench = ps.Value;
             evidence.AddRange(ps.Used.Select(u => u.E));
         }

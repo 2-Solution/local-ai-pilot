@@ -45,5 +45,12 @@ public static class Quantization
     }
 
     /// <summary>The quantization of a catalog entry, the default when nothing shows.</summary>
-    public static QuantInfo Of(GalleryModel m) => Detect(m.Name, m.Files) ?? Default;
+    public static QuantInfo Of(GalleryModel m)
+    {
+        var own = Detect(m.Name, m.Files) ?? Default;
+        // a reference table may rate a file as a better type when an independent measurement shows it (whichllm quant_quality)
+        if (m.RatedQuant is { } rated && Detect(rated) is { } better && better.Penalty < own.Penalty)
+            return own with { Label = $"{own.Label} (rated as {better.Label})", Penalty = better.Penalty };
+        return own;
+    }
 }

@@ -104,11 +104,11 @@ public static class Findings
                 outp.Add(Make("poor_run_stats", Warning, $"The {role} model fails too often",
                     $"{name}: success rate at most {F(hi * 100)} % over {rs.Runs} runs (needs {F(Scoring.OkMin * 100)} %).",
                     cats, [name], changes ? apply : new FindingAction("none"), [role, name],
-                    [new Signal("run_stats", Raw: rs.Success, Label: $"{rs.Runs} runs")], ("role", role), ("runs", rs.Runs), ("success_high", hi)));
+                    [new Signal("run_stats", Raw: rs.Success, Label: $"{rs.Runs} runs", Category: SourceOrigin.Own, Origin: SourceOrigin.Own)], ("role", role), ("runs", rs.Runs), ("success_high", hi)));
             if (Ratings.For(i.Ratings, cats)[role].IsBad(name))
                 outp.Add(Make("bad_rating", Warning, $"The {role} model is rated \"not good\"",
                     $"{name} is rated \"not good\" for these use cases but still runs.",
-                    cats, [name], changes ? apply : new FindingAction("none"), [role, name], [new Signal("rating", Label: "bad")], ("role", role)));
+                    cats, [name], changes ? apply : new FindingAction("none"), [role, name], [new Signal("rating", Label: "bad", Category: SourceOrigin.Own, Origin: SourceOrigin.Own)], ("role", role)));
         }
 
         if (i.Pending is { } pend)

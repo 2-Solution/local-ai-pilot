@@ -5,7 +5,74 @@ namespace TwoSolution.LocalAiPilot.Domain;
 
 /// <summary>A benchmark source of a snapshot: id, display name, link, license, the date of its data, whether it is
 /// frozen (no longer updated) and the cap its values get while frozen (ADR 0002 step 5).</summary>
-public sealed record BenchmarkSource(string Id, string Name, string Url, string License, string AsOf, bool Frozen = false, double? Cap = null);
+public sealed record BenchmarkSource(string Id, string Name, string Url, string License, string AsOf, bool Frozen = false, double? Cap = null,
+                                     string Origin = SourceOrigin.Independent, double Weight = 1.0, string? Attribution = null,
+                                     IReadOnlyList<BenchmarkDef>? Defs = null, string Category = SourceOrigin.BenchmarksCategory);
+
+/// <summary>One benchmark of a source as configured: its id (source id + "." + key), display name, the use cases it
+/// speaks for with their weights ("general" = the general profile), its anchor rank (lower = preferred anchor of the
+/// common scale) and the link to its page.</summary>
+public sealed record BenchmarkDef(string Id, string Name, IReadOnlyDictionary<string, double> UseCases, int? Anchor = null, string? Url = null);
+
+/// <summary>The origin of a source (who produced the values) and the trust it gets by default: independent third-party
+/// leaderboards 1.0, community (crowd-submitted) 0.7, vendor (self-reported, model cards) 0.4; curated tables only map
+/// names; own measurements are internal signals. A source may lower its weight, never raise it above its origin's.</summary>
+public static class SourceOrigin
+{
+    public const string Independent = "independent", Vendor = "vendor", Community = "community", Curated = "curated", Own = "own";
+    public const string BenchmarksCategory = "benchmarks";
+    public static readonly IReadOnlyList<string> All = [Independent, Vendor, Community, Curated, Own];
+
+    /// <summary>The default weight of an origin (null: the origin gives no benchmark values).</summary>
+    public static double? DefaultWeight(string origin) => origin switch
+    {
+        Independent => 1.0,
+        Community => 0.7,
+        Vendor => 0.4,
+        Own => 1.0,
+        _ => null,
+    };
+
+    /// <summary>The weight a source gets: its own (when set and not above the origin's), else the origin's.</summary>
+    public static double WeightOf(string origin, double? configured)
+    {
+        var d = DefaultWeight(origin) ?? 0;
+        return configured is { } c && c >= 0 ? Math.Min(c, d) : d;
+    }
+}
+
+/// <summary>Which benchmarks each use case reads, and the anchors of the scale: from the configured sources, else the
+/// built-in defaults (BenchmarkCatalog).</summary>
+public sealed record BenchmarkProfiles(
+    IReadOnlyList<(string Benchmark, double Weight)> General,
+    IReadOnlyDictionary<string, IReadOnlyList<(string Benchmark, double Weight)>> Profiles,
+    IReadOnlyList<string> Anchors)
+{
+    public const string GeneralUseCase = "general";
+    public static readonly BenchmarkProfiles Default = new(BenchmarkCatalog.General, BenchmarkCatalog.Profiles, BenchmarkCatalog.Anchors);
+
+    /// <summary>The profiles of the sources' benchmark definitions; sources without definitions keep the defaults.</summary>
+    public static BenchmarkProfiles From(IEnumerable<BenchmarkSource> sources)
+    {
+        var defs = sources.SelectMany(s => s.Defs ?? []).ToList();
+        if (defs.Count == 0) return Default;
+        var general = new List<(string, double)>();
+        var profiles = new Dictionary<string, List<(string, double)>>(StringComparer.Ordinal);
+        foreach (var d in defs)
+            foreach (var (uc, w) in d.UseCases.OrderBy(k => k.Key, StringComparer.Ordinal))
+            {
+                if (w <= 0) continue;
+                if (uc == GeneralUseCase) general.Add((d.Id, w));
+                else
+                {
+                    if (!profiles.TryGetValue(uc, out var l)) profiles[uc] = l = [];
+                    l.Add((d.Id, w));
+                }
+            }
+        var anchors = defs.Where(d => d.Anchor is not null).OrderBy(d => d.Anchor).ThenBy(d => d.Id, StringComparer.Ordinal).Select(d => d.Id).ToList();
+        return new(general, profiles.ToDictionary(k => k.Key, k => (IReadOnlyList<(string, double)>)k.Value), anchors.Count > 0 ? anchors : BenchmarkCatalog.Anchors);
+    }
+}
 
 /// <summary>One measured value: the benchmark, the model as the source names it, the raw value (higher is better), the
 /// link to the model's entry at the source, the date of the measurement, whether only the vendor reported it, and the
@@ -173,6 +240,7 @@ public sealed class BenchmarkBook
     public string ScaleVersion { get; }
     public string? Anchor { get; }
     public IReadOnlyList<string> Unscaled { get; }
+    public BenchmarkProfiles Profiles { get; }
 
     public BenchmarkBook(string date, IEnumerable<BenchmarkSource> sources, IEnumerable<BenchmarkRow> rows, IReadOnlyList<string>? anchors = null)
     {
@@ -184,7 +252,8 @@ public sealed class BenchmarkBook
                        .Select(g => g.OrderByDescending(r => r.Raw).ThenBy(r => r.Variant, StringComparer.Ordinal).First()).ToList();
         var raw = best.GroupBy(r => r.Benchmark).ToDictionary(g => g.Key,
             g => (IReadOnlyDictionary<string, double>)g.ToDictionary(r => ModelKey.Normalize(r.Model), r => r.Raw));
-        anchors ??= BenchmarkCatalog.Anchors;
+        Profiles = BenchmarkProfiles.From(Sources.Values);
+        anchors ??= Profiles.Anchors;
         Fits = ScaleFitting.Fit(raw, anchors);
         Anchor = anchors.FirstOrDefault(Fits.ContainsKey);
         ScaleVersion = ScaleFitting.VersionOf(date, Anchor);
@@ -266,7 +335,9 @@ public sealed class BenchmarkBook
     Evidence Make(string benchmark, Entry e, string tier, double weight, string matchedAs, int newerGenerations)
     {
         var src = Sources[e.Row.SourceId];
-        if (e.Row.VendorOnly && weight > EvidenceTier.VendorWeight) { tier = EvidenceTier.Vendor; weight = EvidenceTier.VendorWeight; }
+        if ((e.Row.VendorOnly || src.Origin == SourceOrigin.Vendor) && weight > EvidenceTier.VendorWeight) { tier = EvidenceTier.Vendor; weight = EvidenceTier.VendorWeight; }
+        // the source's trust (origin weight, or a lower configured one) caps the tier weight
+        if (weight > src.Weight) weight = Math.Round(src.Weight, 3, MidpointRounding.ToEven);
         var scaled = e.Scaled;
         if (src.Frozen && newerGenerations > 0)
             scaled = Math.Round(scaled * Math.Max(DemotionFloor, 1 - DemotionPerGeneration * newerGenerations), 2, MidpointRounding.ToEven);

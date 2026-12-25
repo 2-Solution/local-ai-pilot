@@ -29,7 +29,8 @@ public sealed record CandidateData(
 public sealed record SignalData(
     string Kind, string? Source = null, string? SourceName = null, string? Benchmark = null, string? Model = null, double? Raw = null,
     double? Value = null, string? Url = null, string? Date = null, string? ScaleVersion = null, string? Tier = null, double? Weight = null,
-    string? License = null, string? Label = null, string? Confidence = null, bool Deciding = false);
+    string? License = null, string? Label = null, string? Confidence = null, bool Deciding = false,
+    string? Category = null, string? Origin = null, string? Attribution = null);
 
 public sealed record RoleCompareData(string? From, string? To, bool Same, IReadOnlyList<IReadOnlyDictionary<string, object?>> Reasons,
                                      IReadOnlyList<IReadOnlyDictionary<string, object?>> Tradeoffs);
@@ -40,7 +41,8 @@ public sealed record CatalogStatus(string Source, bool Enabled, bool Connected, 
 
 public sealed record ScaleData(double A, double B, int Overlap, string Against);
 
-public sealed record SourceSummary(string Id, string Name, string Url, string License, string AsOf, bool Frozen, int Rows, double? Cap);
+public sealed record SourceSummary(string Id, string Name, string Url, string License, string AsOf, bool Frozen, int Rows, double? Cap,
+                                   string Origin = "independent", double? Weight = null, string? Attribution = null);
 
 public sealed record SnapshotSummary(string? Date, string? Fetched, string? ScaleVersion, int Rows, IReadOnlyList<SourceSummary> Sources,
                                      IReadOnlyDictionary<string, ScaleData> Scales, IReadOnlyList<string> Unscaled,
@@ -57,3 +59,10 @@ public sealed record FindingData(string Id, string Fingerprint, string Kind, str
                                  FindingActionData Action, IReadOnlyDictionary<string, object> Params);
 
 public sealed record FindingsData(string? Checked, IReadOnlyList<FindingData> Findings);
+
+/// <summary>One source as GET /api/v1/sources lists it (no secrets).</summary>
+public sealed record SourceStatusData(string Id, string Name, string Category, string Type, string Origin, bool Enabled, string? License,
+                                      string? Attribution, string? Homepage, double? Weight, bool Frozen, string? Note,
+                                      string? LastRefresh, int Rows, int Unmapped, string? Error, IReadOnlyList<string>? Benchmarks = null);
+
+public sealed record SourcesData(IReadOnlyList<SourceStatusData> Sources, string? ConfigError);
