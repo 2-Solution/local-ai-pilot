@@ -5,6 +5,7 @@ using Microsoft.Extensions.Configuration;
 using Shouldly;
 using TwoSolution.LocalAiPilot.Abstractions.Contracts;
 using TwoSolution.LocalAiPilot.Abstractions.Ports;
+using TwoSolution.LocalAiPilot.Abstractions.Protocol;
 using TwoSolution.LocalAiPilot.Application;
 using TwoSolution.LocalAiPilot.Infrastructure;
 
@@ -30,6 +31,7 @@ public sealed class SourceProtocolTests : IDisposable
     [InlineData("epoch")]
     [InlineData("lmarena")]
     [InlineData("bfcl")]
+    [InlineData("whichllm")]
     public async Task BuiltInBenchmarkConnectorsDeliverValidEveryEvalEverRecords(string id)
     {
         kit.Only(id).WithBenchmarkFixtures();
@@ -45,13 +47,57 @@ public sealed class SourceProtocolTests : IDisposable
     [Fact]
     public async Task MappingConnectorsDeliverValidMappings()
     {
-        kit.Only("whichllm-tables", "overrides");
-        foreach (var s in kit.Registry().Sources.Where(s => s.Enabled))
+        kit.Only("whichllm-tables", "whichllm", "overrides").WithBenchmarkFixtures();
+        foreach (var s in kit.Registry().Sources.Where(s => s.Enabled && s.Kinds.Contains(SourceKinds.Mapping)))
         {
             var doc = await s.Source.MappingsAsync(TestContext.Current.CancellationToken);
             doc.Items.ShouldNotBeEmpty(s.Id);
             foreach (var m in doc.Items) ProtocolSchemas.Mapping.Validate(JsonSerializer.SerializeToNode(m)).ShouldBeEmpty(s.Id);
         }
+    }
+
+    [Fact]
+    public async Task WhichllmTakesOnlyIndependentValuesWithALinkAndADate()
+    {
+        kit.Only("whichllm").WithBenchmarkFixtures();
+        var src = kit.Registry().Sources.Single(s => s.Id == "whichllm").Source;
+        var ct = TestContext.Current.CancellationToken;
+        var manifest = await src.ManifestAsync(ct);
+        manifest.Origin.ShouldBe(SourceOrigins.Community);
+        manifest.Kinds.ShouldBe([SourceKinds.Benchmark, SourceKinds.Mapping, SourceKinds.Measurement]);
+        var results = await src.ResultsAsync(ct);
+        var rows = SourceReader.RowsOf("whichllm", results.Items);
+        rows.Count.ShouldBe(27);                                                // livebench.json models; the 35 carryover hand estimates are left out
+        rows.ShouldAllBe(r => r.Benchmark == "livebench" && r.Url != "" && r.Date == "2026-01-08");
+        rows.ShouldNotContain(r => r.Model == "Qwen/QwQ-32B");                  // a carryover entry
+        var m = await src.MeasurementsAsync(ct);
+        m.Items.Count.ShouldBe(8);                                              // the reference model's runs
+        m.Dropped.ShouldBe(4);                                                  // runs of files that name no model
+        m.Items.ShouldAllBe(x => x.Model == WhichllmDataConnector.ReferenceModel && x.SourceUrl!.StartsWith("https://github.com/ggml-org/llama.cpp/discussions/"));
+        foreach (var x in m.Items) ProtocolSchemas.Measurement.Validate(JsonSerializer.SerializeToNode(x)).ShouldBeEmpty();
+        // nothing derived from Artificial Analysis is ever requested
+        kit.Http.Requests.ShouldNotContain(r => r.RequestUri!.AbsolutePath.Contains("aa_index") || r.RequestUri.AbsolutePath.Contains("aa_evals")
+                                                 || r.RequestUri.AbsolutePath.Contains("index.json") || r.RequestUri.AbsolutePath.Contains("vision"));
+    }
+
+    [Fact]
+    public void AMirrorOfTheSameBenchmarkIsOneWitness()
+    {
+        // LiveBench from its own source and whichllm's copy: one value per model and benchmark, so the copy cannot
+        // outvote another source in the consensus check (ADR 0012)
+        var src = new[] { "livebench-direct", "whichllm", "a", "b" }.Select(id => new Domain.BenchmarkSource(id, id, "", "", "2026-12-01", false, null,
+            Domain.SourceOrigin.Independent, 1, "", "benchmark")).ToList();
+        var rows = new List<Domain.BenchmarkRow>();
+        for (var i = 0; i < 12; i++)
+        {
+            rows.Add(new Domain.BenchmarkRow("a", Domain.BenchmarkCatalog.Eci, $"org/m{i}", 100 + i * 5));
+            rows.Add(new Domain.BenchmarkRow("b", Domain.BenchmarkCatalog.ArenaOverall, $"org/m{i}", 1200 + i * 20));
+            rows.Add(new Domain.BenchmarkRow("livebench-direct", Domain.BenchmarkCatalog.LiveBench, $"org/m{i}", 30 + i * 3));
+            rows.Add(new Domain.BenchmarkRow("whichllm", Domain.BenchmarkCatalog.LiveBench, $"org/m{i}", 30 + i * 3));
+        }
+        var book = new Domain.BenchmarkBook("2026-12-25", src, rows);
+        book.Rows.ShouldBe(36);                                                 // 3 benchmarks x 12 models, the copy merged
+        book.ConsensusBySource.Keys.Count(k => k is "livebench-direct" or "whichllm").ShouldBeLessThanOrEqualTo(1);
     }
 
     [Fact]

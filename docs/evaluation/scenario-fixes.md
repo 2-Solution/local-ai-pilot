@@ -6,6 +6,7 @@
 | 1 | 10 | the eight causes below |
 | 2 | 10 | cross-source consensus check (ADR 0012): no value on the recorded data is fundamentally wrong by the rule and no capability claim is overruled - with the built-in sources no model has four sources in one dimension, so the check has nothing to judge yet; all ten remaining outliers have a concrete reason (below), the loop continues with ADR 0013 |
 | 3 | 6 | architecture-aware memory and speed (ADR 0013, cause 9): the MoE active share from the config's dimensions (the recorded Hugging Face metadata now carries them), expert offload, KV reads, routing and multi-GPU costs; the speed estimates are checked against 18 recorded real measurements (none off by more than ×2, median ×1.13). cpu-64 data and programming+data keep their main model, but one of our top 5 is now in the reference's top 10; on gpu-32 the larger MoE qwen3.5-122b-a10b with experts in RAM (about 14 tok/s) replaces gpt-oss-120b as the fallback |
+| 4 | 7 | the whichllm source (LiveBench copy, name table, llama.cpp speed runs; nothing derived from Artificial Analysis): no rule change. LiveBench (51) now backs qwen3-next-80b-a3b-thinking on cpu-64 programming+data, a leaderboard the reference does not use, so that scenario is again counted as "no leaderboard value" |
 
 Each fix has a unit test in `tests/TwoSolution.LocalAiPilot.UnitTests/Domain/ScenarioFixTests.cs` that fails without it.
 
@@ -47,9 +48,9 @@ Each fix has a unit test in `tests/TwoSolution.LocalAiPilot.UnitTests/Domain/Sce
   than the 6.8 GB an 8 GB card leaves; the reference ignores the KV cache.
 - *cpu-32 data - nemotron-3.5-lightning instead of pocket-26b*: a close call on our scale (53 vs 50); the reference
   credits the Gemma 4 leaderboard values to the Korean fine-tune POCKET-26B.
-- *gpu-12 programming+data - qwen3.5-9b-deepseek-v4-flash* (cpu-64 with qwen3-next-80b-a3b-thinking had the same cause until round 3):
+- *gpu-12 programming+data - qwen3.5-9b-deepseek-v4-flash; cpu-64 programming+data - qwen3-next-80b-a3b-thinking (since round 4: backed by whichllm's LiveBench copy, which the reference does not read)*:
   models without a leaderboard row of their own that LocalAI's catalog and the base model's values rate high; the
   reference only knows models with exact rows.
 
 Resolved in round 3: *gpu-32 programming, programming+data - fallback gpt-oss-120b* (a larger MoE with experts offloaded
-to RAM is now estimated correctly and preferred) and *cpu-64 data, programming+data*.
+to RAM is now estimated correctly and preferred) and *cpu-64 data*.

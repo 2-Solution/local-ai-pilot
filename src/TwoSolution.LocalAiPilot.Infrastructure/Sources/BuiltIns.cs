@@ -322,6 +322,79 @@ internal sealed class WhichllmConnector(ConnectorContext ctx, string? baseUrl) :
     }
 }
 
+/// <summary>whichllm's published data (MIT), pinned to a release tag; Url overrides the base (any mirror with the same
+/// paths). Only values whichllm copies from an independent source with a link and a date are taken: the LiveBench
+/// global averages (livebench.json `models`), the leaderboard name table, and the llama.cpp reference-model speed runs.
+/// Never taken: anything derived from Artificial Analysis (aa_index.json, aa_evals.json and the index that blends them -
+/// their terms), hand estimates (livebench.json `carryover`) and the curated vision blend (vision.json). Origin
+/// community (an aggregator); its LiveBench values keep LiveBench's benchmark id, so a mirror of the same benchmark is
+/// one witness in the consensus check, never a second one (ADR 0012).</summary>
+internal sealed class WhichllmDataConnector(ConnectorContext ctx, string? baseUrl) : Connector(ctx)
+{
+    public const string Id = "whichllm", Tag = "v0.6.11", DefaultBase = "https://raw.githubusercontent.com/Andyyyy64/whichllm/" + Tag + "/",
+        LiveBenchPath = "src/whichllm/data/livebench.json", NamesPath = "src/whichllm/data/aa_names.json", SpeedPath = "tests/data/speed_runs.csv",
+        Home = "https://github.com/Andyyyy64/whichllm";
+    /// <summary>The llama.cpp performance discussions benchmark one reference file: Llama 2 7B Q4_0, 3.56 GiB.</summary>
+    public const string ReferenceModel = "TheBloke/Llama-2-7B-GGUF", ReferenceQuant = "Q4_0";
+    public const double ReferenceGib = 3.56;
+
+    protected override SourceManifest Manifest => new(SourceManifest.V1, Id, "whichllm data", [SourceKinds.Benchmark, SourceKinds.Mapping, SourceKinds.Measurement],
+        SourceOrigins.Community, "MIT", "whichllm by Andyyyy64, https://github.com/Andyyyy64/whichllm (MIT); LiveBench values from https://livebench.ai",
+        Home, Description: $"whichllm {Tag}: LiveBench copy, name table, llama.cpp speed runs; nothing derived from Artificial Analysis, no hand estimates");
+
+    string Base => baseUrl ?? DefaultBase;
+
+    public override Task<SourceDocument<EeeRecord>> ResultsAsync(CancellationToken ct = default)
+        => Cached("results", DocumentTtl, async () =>
+            SourceDocument<EeeRecord>.Of(ParseLiveBench((await Ctx.Fetcher().GetRequiredAsync(Join(Base, LiveBenchPath), ct)).Body, Ctx.Now)), ct);
+
+    public override Task<SourceDocument<MappingEntry>> MappingsAsync(CancellationToken ct = default)
+        => Cached("mappings", DocumentTtl, async () =>
+            SourceDocument<MappingEntry>.Of(WhichllmConnector.Parse((await Ctx.Fetcher().GetRequiredAsync(Join(Base, NamesPath), ct)).Body)), ct);
+
+    public override Task<SourceDocument<MeasurementEntry>> MeasurementsAsync(CancellationToken ct = default)
+        => Cached("measurements", DocumentTtl, async () =>
+        {
+            var (items, dropped) = ParseSpeedRuns(System.Text.Encoding.UTF8.GetString((await Ctx.Fetcher().GetRequiredAsync(Join(Base, SpeedPath), ct)).Body));
+            return new SourceDocument<MeasurementEntry>(items, dropped);
+        }, ct);
+
+    /// <summary>LiveBench's global average per model (raw 0-100) as whichllm copied it; the `carryover` hand estimates
+    /// are left out.</summary>
+    internal static IReadOnlyList<EeeRecord> ParseLiveBench(byte[] json, DateTimeOffset now)
+    {
+        var doc = JsonNode.Parse(json);
+        var src = (string?)doc?["source"] ?? "https://livebench.ai";
+        var date = (string?)doc?["read_at"];
+        var rows = new List<(string, bool, EeeResult)>();
+        foreach (var (model, v) in doc?["models"] as JsonObject ?? [])
+            if (v is JsonValue jv && jv.TryGetValue<double>(out var score) && score is >= 0 and <= 100 && model.Contains('/'))
+                rows.Add((model, false, Eee.Result("LiveBench", "https://livebench.ai", score, 100, src, date,
+                    description: "LiveBench global average, copied by whichllm")));
+        return Eee.Records(Id, "whichllm data (LiveBench copy)", "whichllm", Home, rows, now);
+    }
+
+    /// <summary>The speed runs of the llama.cpp discussions' reference model (3.56 GiB = Llama 2 7B Q4_0) with the GPU,
+    /// its bandwidth and the discussion as the link. Runs of other files name no model and are dropped.</summary>
+    internal static (IReadOnlyList<MeasurementEntry> Items, int Dropped) ParseSpeedRuns(string csv)
+    {
+        var outp = new List<MeasurementEntry>();
+        var dropped = 0;
+        foreach (var r in Csv.Read(csv))
+        {
+            var source = Csv.Get(r, "source");
+            var gib = Csv.Num(Csv.Get(r, "file_gib"));
+            var tok = Csv.Num(Csv.Get(r, "tok_per_sec"));
+            var m = System.Text.RegularExpressions.Regex.Match(source, @"^llama\.cpp#(\d+)$");
+            if (gib is not { } g || Math.Abs(g - ReferenceGib) > 0.005 || tok is not > 0 || !m.Success) { dropped++; continue; }
+            outp.Add(new MeasurementEntry(ReferenceModel, tok.Value, ReferenceQuant,
+                new HardwareInfo(Csv.Get(r, "gpu"), BandwidthGbs: Csv.Num(Csv.Get(r, "bandwidth_gbps")), Count: 1), 128, null,
+                $"https://github.com/ggml-org/llama.cpp/discussions/{m.Groups[1].Value}"));
+        }
+        return (outp, dropped);
+    }
+}
+
 /// <summary>The own override table (curated): the bundled base-model-overrides.json plus overrides.json in the data
 /// folder (the operator's; it wins).</summary>
 internal sealed class OverridesConnector(ConnectorContext ctx) : Connector(ctx)

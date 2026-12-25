@@ -9,6 +9,29 @@ LocalAiPilot, c'est l'optimisation LocalAI en tant que service : il trouve le me
 
 <p align="center"><img src="../assets/how-it-works.svg" width="900" alt="Fonctionnement de LocalAiPilot : catalogue, benchmarks et classification LocalAI en entrée ; mémoire et vitesse vérifiées ; un modèle principal et un modèle de secours proposés avec leurs sources et basculés en sécurité."></p>
 
+## Pourquoi LocalAiPilot ?
+
+| | **LocalAiPilot** | [whichllm](https://github.com/Andyyyy64/whichllm) | [llmfit](https://github.com/AlexsJones/llmfit) | [localllm-advisor](https://github.com/localllm-advisor/localllm-advisor) | [llmrank](https://github.com/cholf5/llmrank) | [localmodel.run](https://localmodel.run) |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| Adéquation au matériel (mémoire, quantification) | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
+| Vitesse et cache KV selon l'architecture (MoE, MLA, hybride) | ✅ | ✅ | ✅ | 🔶 | ❌ | 🔶 |
+| Benchmarks sur une échelle commune | ✅ | ✅ | 🔶 | 🔶 | ❌ | ❌ |
+| Cas d'usage métier (juridique, médical, support, …) | ✅ | ❌ | 🔶 | 🔶 | 🔶 | 🔶 |
+| Source avec lien et date pour chaque valeur | ✅ | 🔶 | ❌ | ❌ | ✅ | ❌ |
+| Contrôle de consensus entre sources (erreurs grossières seulement) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Sources enfichables via un protocole ouvert (Every Eval Ever) | ✅ | ❌ | ❌ | 🔶 | ❌ | ❌ |
+| Galerie LocalAI comme catalogue | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Installation et bascule sûre (charger → préchauffer → basculer, annuler, revenir) | ✅ | 🔶 | 🔶 | ❌ | ❌ | ❌ |
+| Modèle principal plus un grand modèle de repli | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Les mesures propres recalibrent | ✅ | 🔶 | ✅ | 🔶 | ❌ | ❌ |
+| Test des appels d'outils sur le runtime réel | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
+| Les évaluations des utilisateurs comptent | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Vérification quotidienne → actions proposées | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| API REST avec Swagger, en service | ✅ | ❌ | 🔶 | 🔶 | ❌ | ❌ |
+| Pondérations configurables | ✅ | 🔶 | 🔶 | ❌ | ❌ | ❌ |
+
+<sub>✅ oui · 🔶 en partie · ❌ non. Comparé le 25.12.2026 à partir du code et de la documentation publics de chaque projet ; ces projets ont inspiré des parties de LocalAiPilot (voir [Prior art](../../README.md#prior-art--acknowledgements)) — corrections bienvenues via une issue.</sub>
+
 ## Ce qu'il fait
 
 - Choix du modèle par usage et par machine : modèles GGUF pour llama.cpp, vLLM, MLX et autres, mémoire (cache KV compris) et vitesse vérifiées.

@@ -24,7 +24,8 @@ parties. For catalogs, metadata, name mappings and capabilities no common format
   own) and an optional per-source weight (ADR 0005). Use-case relevance is never set by a source: benchmark ids come
   from `evaluation_name` and LocalAiPilot's own table maps them to use cases.
 - The **built-ins are connectors** that implement the same protocol (served under `/sources/{id}/...`): localai-gallery,
-  epoch, lmarena, bfcl, huggingface, whichllm-tables, overrides, artificial-analysis (off: its terms forbid
+  epoch, lmarena, bfcl, huggingface, whichllm-tables, whichllm (its LiveBench copy, name table and llama.cpp speed runs,
+  pinned to a release; never its Artificial Analysis-derived values or hand estimates), overrides, artificial-analysis (off: its terms forbid
   model-selection guidance for third parties; it needs a key).
 - **Configuration** is the dictionary `Sources` keyed by id: every built-in listed in appsettings with `Enabled`;
   `Url: null` = default host; a `Url` replaces the host and keeps the connector's paths; named `Endpoints` for

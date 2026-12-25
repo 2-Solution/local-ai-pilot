@@ -9,6 +9,29 @@ LocalAiPilot 把 LocalAI 优化做成一项服务：它为你的硬件和工作�
 
 <p align="center"><img src="../assets/how-it-works.svg" width="900" alt="LocalAiPilot 的工作方式：输入模型目录、基准测试和 LocalAI 的分类；检查内存和速度；附来源推荐主模型和备用模型并安全切换。"></p>
 
+## 为什么选择 LocalAiPilot？
+
+| | **LocalAiPilot** | [whichllm](https://github.com/Andyyyy64/whichllm) | [llmfit](https://github.com/AlexsJones/llmfit) | [localllm-advisor](https://github.com/localllm-advisor/localllm-advisor) | [llmrank](https://github.com/cholf5/llmrank) | [localmodel.run](https://localmodel.run) |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| 硬件适配（内存、量化） | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
+| 按架构估算速度与 KV 缓存（MoE、MLA、混合架构） | ✅ | ✅ | ✅ | 🔶 | ❌ | 🔶 |
+| 基准测试统一到同一尺度 | ✅ | ✅ | 🔶 | 🔶 | ❌ | ❌ |
+| 领域用例（法律、医疗、客服……） | ✅ | ❌ | 🔶 | 🔶 | 🔶 | 🔶 |
+| 每个数值都有来源链接和日期 | ✅ | 🔶 | ❌ | ❌ | ✅ | ❌ |
+| 跨来源一致性检查（只排除严重错误） | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| 通过开放协议接入数据源（Every Eval Ever） | ✅ | ❌ | ❌ | 🔶 | ❌ | ❌ |
+| 以 LocalAI 模型库为目录 | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| 安装与安全切换（加载 → 预热 → 切换，可取消、可回退） | ✅ | 🔶 | 🔶 | ❌ | ❌ | ❌ |
+| 主模型加大型备用模型 | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| 用自己的测量结果重新校准 | ✅ | 🔶 | ✅ | 🔶 | ❌ | ❌ |
+| 在真实运行环境中测试工具调用 | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
+| 计入用户评价 | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| 每日检查 → 建议操作 | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| 带 Swagger 的 REST API，作为服务运行 | ✅ | ❌ | 🔶 | 🔶 | ❌ | ❌ |
+| 可配置权重 | ✅ | 🔶 | 🔶 | ❌ | ❌ | ❌ |
+
+<sub>✅ 是 · 🔶 部分 · ❌ 否。2026 年 12 月 25 日依据各项目公开的代码和文档对比；这些项目启发了 LocalAiPilot 的部分设计（见 [Prior art](../../README.md#prior-art--acknowledgements)）——欢迎通过 issue 提出更正。</sub>
+
 ## 功能
 
 - 按场景和机器进行本地大模型选择：支持 llama.cpp、vLLM、MLX 等的 GGUF 模型，检查显存/内存（含 KV 缓存）和速度。

@@ -9,6 +9,29 @@ LocalAiPilot, hizmet olarak LocalAI optimizasyonudur: donanımınız ve yaptığ
 
 <p align="center"><img src="../assets/how-it-works.svg" width="900" alt="LocalAiPilot nasıl çalışır: katalog, benchmark&#x27;lar ve LocalAI sınıflandırması girer; bellek ve hız kontrol edilir; ana ve yedek model kaynaklarıyla önerilir ve güvenle değiştirilir."></p>
 
+## Neden LocalAiPilot?
+
+| | **LocalAiPilot** | [whichllm](https://github.com/Andyyyy64/whichllm) | [llmfit](https://github.com/AlexsJones/llmfit) | [localllm-advisor](https://github.com/localllm-advisor/localllm-advisor) | [llmrank](https://github.com/cholf5/llmrank) | [localmodel.run](https://localmodel.run) |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| Donanıma uyum (bellek, nicemleme) | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
+| Mimariye göre hız ve KV önbelleği (MoE, MLA, hibrit) | ✅ | ✅ | ✅ | 🔶 | ❌ | 🔶 |
+| Ortak bir ölçekte birleştirilmiş benchmark'lar | ✅ | ✅ | 🔶 | 🔶 | ❌ | ❌ |
+| Alan kullanım senaryoları (hukuk, tıp, destek, …) | ✅ | ❌ | 🔶 | 🔶 | 🔶 | 🔶 |
+| Her değer için bağlantı ve tarihli kaynak | ✅ | 🔶 | ❌ | ❌ | ✅ | ❌ |
+| Kaynaklar arası uzlaşı denetimi (yalnızca kaba hatalar) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Açık bir protokolle eklenebilen kaynaklar (Every Eval Ever) | ✅ | ❌ | ❌ | 🔶 | ❌ | ❌ |
+| Katalog olarak LocalAI galerisi | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Kurulum ve güvenli geçiş (yükle → ısıt → geç, iptal, geri al) | ✅ | 🔶 | 🔶 | ❌ | ❌ | ❌ |
+| Ana model ve büyük bir yedek model | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Kendi ölçümler yeniden kalibre eder | ✅ | 🔶 | ✅ | 🔶 | ❌ | ❌ |
+| Gerçek çalışma ortamında araç çağrısı testi | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
+| Kullanıcı puanları dikkate alınır | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Günlük kontrol → önerilen eylemler | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Swagger'lı REST API, servis olarak | ✅ | ❌ | 🔶 | 🔶 | ❌ | ❌ |
+| Ayarlanabilir ağırlıklar | ✅ | 🔶 | 🔶 | ❌ | ❌ | ❌ |
+
+<sub>✅ evet · 🔶 kısmen · ❌ hayır. 25.12.2026 tarihinde her projenin herkese açık kodu ve belgelerinden karşılaştırıldı; bu projeler LocalAiPilot'un bazı bölümlerine ilham verdi (bkz. [Prior art](../../README.md#prior-art--acknowledgements)) — düzeltmeler için issue açabilirsiniz.</sub>
+
 ## Ne yapar
 
 - Kullanım amacına ve makineye göre model seçimi: llama.cpp, vLLM, MLX ve diğerleri için GGUF modelleri; bellek (KV önbelleği dahil) ve hız kontrol edilir.

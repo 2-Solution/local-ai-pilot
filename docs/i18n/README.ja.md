@@ -9,6 +9,29 @@ LocalAiPilot は LocalAI 最適化をサービスとして提供します。ハ�
 
 <p align="center"><img src="../assets/how-it-works.svg" width="900" alt="LocalAiPilot の仕組み：カタログ、ベンチマーク、LocalAI の分類を取り込み、メモリと速度を確認し、メインとフォールバックのモデルを出典付きで提案して安全に切り替えます。"></p>
 
+## なぜ LocalAiPilot？
+
+| | **LocalAiPilot** | [whichllm](https://github.com/Andyyyy64/whichllm) | [llmfit](https://github.com/AlexsJones/llmfit) | [localllm-advisor](https://github.com/localllm-advisor/localllm-advisor) | [llmrank](https://github.com/cholf5/llmrank) | [localmodel.run](https://localmodel.run) |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| ハードウェア適合（メモリ、量子化） | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
+| アーキテクチャを考慮した速度と KV キャッシュ（MoE、MLA、ハイブリッド） | ✅ | ✅ | ✅ | 🔶 | ❌ | 🔶 |
+| ベンチマークを共通スケールに統合 | ✅ | ✅ | 🔶 | 🔶 | ❌ | ❌ |
+| 業務別ユースケース（法務、医療、サポートなど） | ✅ | ❌ | 🔶 | 🔶 | 🔶 | 🔶 |
+| すべての値に出典リンクと日付 | ✅ | 🔶 | ❌ | ❌ | ✅ | ❌ |
+| ソース間の合意チェック（重大な誤りのみ除外） | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| オープンなプロトコルでソースを追加（Every Eval Ever） | ✅ | ❌ | ❌ | 🔶 | ❌ | ❌ |
+| LocalAI ギャラリーをカタログとして使用 | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| インストールと安全な切り替え（ロード → ウォームアップ → 切り替え、キャンセル、元に戻す） | ✅ | 🔶 | 🔶 | ❌ | ❌ | ❌ |
+| メインモデルと大きなフォールバック | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| 自分の計測で再キャリブレーション | ✅ | 🔶 | ✅ | 🔶 | ❌ | ❌ |
+| 実際のランタイムでツール呼び出しを検査 | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
+| ユーザー評価を反映 | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| 毎日のチェック → 推奨アクション | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Swagger 付き REST API（サービスとして） | ✅ | ❌ | 🔶 | 🔶 | ❌ | ❌ |
+| 重みを設定可能 | ✅ | 🔶 | 🔶 | ❌ | ❌ | ❌ |
+
+<sub>✅ あり · 🔶 一部 · ❌ なし。2026 年 12 月 25 日に各プロジェクトの公開コードとドキュメントから比較。これらのプロジェクトは LocalAiPilot の一部に影響を与えています（[Prior art](../../README.md#prior-art--acknowledgements) を参照）。訂正は issue でお知らせください。</sub>
+
 ## できること
 
 - 用途とマシンに応じたローカルLLM選定：llama.cpp、vLLM、MLX などの GGUF モデルを、メモリ（KVキャッシュ込み）と速度を確認して選びます。

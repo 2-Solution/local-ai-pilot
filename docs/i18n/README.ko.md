@@ -9,6 +9,29 @@ LocalAiPilot는 LocalAI 최적화를 서비스로 제공합니다. 하드웨어�
 
 <p align="center"><img src="../assets/how-it-works.svg" width="900" alt="LocalAiPilot 동작 방식: 카탈로그, 벤치마크, LocalAI 분류가 들어오고, 메모리와 속도를 확인한 뒤, 메인 모델과 폴백 모델을 출처와 함께 제안하고 안전하게 전환합니다."></p>
 
+## 왜 LocalAiPilot인가?
+
+| | **LocalAiPilot** | [whichllm](https://github.com/Andyyyy64/whichllm) | [llmfit](https://github.com/AlexsJones/llmfit) | [localllm-advisor](https://github.com/localllm-advisor/localllm-advisor) | [llmrank](https://github.com/cholf5/llmrank) | [localmodel.run](https://localmodel.run) |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| 하드웨어 적합성(메모리, 양자화) | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
+| 아키텍처를 고려한 속도와 KV 캐시(MoE, MLA, 하이브리드) | ✅ | ✅ | ✅ | 🔶 | ❌ | 🔶 |
+| 벤치마크를 하나의 공통 척도로 통합 | ✅ | ✅ | 🔶 | 🔶 | ❌ | ❌ |
+| 도메인 사용 사례(법률, 의료, 지원 등) | ✅ | ❌ | 🔶 | 🔶 | 🔶 | 🔶 |
+| 모든 값에 출처 링크와 날짜 | ✅ | 🔶 | ❌ | ❌ | ✅ | ❌ |
+| 출처 간 합의 검사(심각한 오류만 제외) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| 개방형 프로토콜로 소스 추가(Every Eval Ever) | ✅ | ❌ | ❌ | 🔶 | ❌ | ❌ |
+| LocalAI 갤러리를 카탈로그로 사용 | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| 설치와 안전한 전환(로드 → 워밍업 → 전환, 취소, 되돌리기) | ✅ | 🔶 | 🔶 | ❌ | ❌ | ❌ |
+| 메인 모델과 대형 폴백 모델 | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| 자체 측정으로 재보정 | ✅ | 🔶 | ✅ | 🔶 | ❌ | ❌ |
+| 실제 런타임에서 도구 호출 검사 | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
+| 사용자 평가 반영 | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| 매일 점검 → 제안 작업 | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Swagger가 있는 REST API, 서비스 형태 | ✅ | ❌ | 🔶 | 🔶 | ❌ | ❌ |
+| 가중치 설정 가능 | ✅ | 🔶 | 🔶 | ❌ | ❌ | ❌ |
+
+<sub>✅ 예 · 🔶 부분 · ❌ 아니요. 2026년 12월 25일 각 프로젝트의 공개 코드와 문서를 기준으로 비교했습니다. 이 프로젝트들은 LocalAiPilot의 일부에 영감을 주었습니다([Prior art](../../README.md#prior-art--acknowledgements) 참고). 수정 사항은 issue로 알려 주세요.</sub>
+
 ## 주요 기능
 
 - 용도와 머신별 로컬 LLM 선택: llama.cpp, vLLM, MLX 등을 위한 GGUF 모델을 메모리(KV 캐시 포함)와 속도를 확인해 고릅니다.

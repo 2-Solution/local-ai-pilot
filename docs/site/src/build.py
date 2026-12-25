@@ -40,6 +40,26 @@ def lang_bar_md(current, from_root=False):
     return " · ".join(items)
 
 
+# "Why LocalAiPilot?" (README): per feature row LocalAiPilot, whichllm, llmfit, localllm-advisor, llmrank, localmodel.run;
+# y = yes, p = partly, n = no. Verified on 25.12.2026 against each project's public code and docs (whichllm v0.6.11,
+# llmfit 1.1.27, localllm-advisor 0.1.0, llmrank 0.2.3, localmodel.run website).
+TOOLS = [("LocalAiPilot", None), ("whichllm", "https://github.com/Andyyyy64/whichllm"), ("llmfit", "https://github.com/AlexsJones/llmfit"),
+         ("localllm-advisor", "https://github.com/localllm-advisor/localllm-advisor"), ("llmrank", "https://github.com/cholf5/llmrank"),
+         ("localmodel.run", "https://localmodel.run")]
+MATRIX = ["yyyyny", "yyypnp", "yyppnn", "ynpppp", "ypnnyn", "ynnnnn", "ynnpnn", "ynnnnn", "yppnnn", "ynnnnn", "ypypnn",
+          "ynynnn", "ynnnnn", "ynnnnn", "ynppnn", "yppnnn"]
+MARK = {"y": "✅", "p": "🔶", "n": "❌"}
+
+
+def why_table(lang, prior_link):
+    t = T[lang]
+    head = "| | " + " | ".join(f"**{n}**" if u is None else f"[{n}]({u})" for n, u in TOOLS) + " |"
+    rows = [head, "|---|" + ":---:|" * len(TOOLS)]
+    for label, marks in zip(t["why_rows"], MATRIX):
+        rows.append(f"| {label} | " + " | ".join(MARK[c] for c in marks) + " |")
+    return f"## {t['why_title']}\n\n" + "\n".join(rows) + f"\n\n<sub>{t['why_note'].replace('Prior art', f'[Prior art]({prior_link})')}</sub>\n"
+
+
 def readme(lang):
     t = T[lang]
     what = "\n".join(f"- {w}" for w in t["what"])
@@ -54,6 +74,7 @@ def readme(lang):
 
 <p align="center"><img src="../assets/how-it-works.svg" width="900" alt="{html.escape(t['alt_how'])}"></p>
 
+{why_table(lang, "../../README.md#prior-art--acknowledgements")}
 ## {t['what_title']}
 
 {what}
@@ -214,7 +235,10 @@ def build_readmes():
     a, b = "<!-- languages -->", "<!-- /languages -->"
     if a in s and b in s:
         s = s[:s.index(a) + len(a)] + f'\n<p align="center">{lang_bar_md("en", True)}</p>\n' + s[s.index(b):]
-        open(p, "w", encoding="utf-8").write(s)
+    a, b = "<!-- why -->", "<!-- /why -->"
+    if a in s and b in s:
+        s = s[:s.index(a) + len(a)] + "\n" + why_table("en", "#prior-art--acknowledgements") + s[s.index(b):]
+    open(p, "w", encoding="utf-8").write(s)
 
 
 if __name__ == "__main__":

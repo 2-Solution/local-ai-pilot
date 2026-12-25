@@ -24,7 +24,11 @@ Third-party material
 
 - whichllm (https://github.com/Andyyyy64/whichllm), MIT License, Copyright (c) the whichllm authors:
   the name table aa_names.json is bundled unchanged in
-  src/TwoSolution.LocalAiPilot.Infrastructure/Bundled/whichllm (licence text and commit there).
+  src/TwoSolution.LocalAiPilot.Infrastructure/Bundled/whichllm (licence text and commit there). The built-in
+  source "whichllm" reads its published data files of release v0.6.11 at run time (the LiveBench copy livebench.json,
+  aa_names.json, tests/data/speed_runs.csv); copies of them are test fixtures (tests/Scenarios/recorded/whichllm-*,
+  tests/TwoSolution.LocalAiPilot.UnitTests/Fixtures/whichllm_*). Nothing derived from Artificial Analysis is read.
+  The LiveBench values are LiveBench's (https://livebench.ai); the speed runs come from the llama.cpp discussions.
 - Every Eval Ever (https://github.com/evaleval/every_eval_ever), MIT License, Copyright (c) EvalEval:
   the evaluation record JSON Schema is bundled in spec/schemas/eee (licence text there).
 

@@ -40,6 +40,18 @@ public sealed class SourceTestKit : IDisposable
             return FakeHttp.Ok(System.Text.Encoding.UTF8.GetBytes(body), "application/json");
         });
         Http.On("https://gorilla.cs.berkeley.edu/data_overall.csv", FakeHttp.Fixture("bfcl.csv"), "text/csv");
+        return WithWhichllm(FakeHttp.Fixture("whichllm_livebench.json"), FakeHttp.Fixture("whichllm_speed_runs.csv"));
+    }
+
+    /// <summary>whichllm's pinned data files; any other path of the repository answers 404 (nothing else is read).</summary>
+    public SourceTestKit WithWhichllm(byte[] livebench, byte[] speedRuns)
+    {
+        var b = Infrastructure.WhichllmDataConnector.DefaultBase;
+        Http.On(b + Infrastructure.WhichllmDataConnector.LiveBenchPath, livebench, "application/json");
+        Http.On(b + Infrastructure.WhichllmDataConnector.SpeedPath, speedRuns, "text/csv");
+        Http.On(b + Infrastructure.WhichllmDataConnector.NamesPath,
+                File.ReadAllBytes(FakeHttp.Repo("src", "TwoSolution.LocalAiPilot.Infrastructure", "Bundled", "whichllm", "aa_names.json")), "application/json");
+        Http.Status(b, System.Net.HttpStatusCode.NotFound);
         return this;
     }
 

@@ -55,7 +55,8 @@ public sealed class ScenarioHarness
                           .ToDictionary(k => k.Key, k => (IReadOnlyList<string>)[.. k.Value!.AsArray().Select(x => x!.GetValue<string>())]);
 
         using var kit = new SourceTestKit { Now = new DateTimeOffset(2026, 12, 25, 12, 0, 0, TimeSpan.Zero) };
-        kit.Only("localai-gallery", "epoch", "lmarena", "bfcl", "huggingface", "whichllm-tables", "overrides");
+        kit.Only("localai-gallery", "epoch", "lmarena", "bfcl", "huggingface", "whichllm-tables", "whichllm", "overrides");
+        kit.WithWhichllm(await File.ReadAllBytesAsync(Root("recorded", "whichllm-livebench.json"), ct), await File.ReadAllBytesAsync(Root("recorded", "whichllm-speed_runs.csv"), ct));
         kit.Http.On("https://epoch.ai/data/benchmark_data.zip", await File.ReadAllBytesAsync(Root("recorded", "epoch-benchmark_data.zip"), ct), "application/zip");
         kit.Http.On("https://gorilla.cs.berkeley.edu/data_overall.csv", await File.ReadAllBytesAsync(Root("recorded", "bfcl-data_overall.csv"), ct), "text/csv");
         JsonObject pages;
@@ -287,6 +288,21 @@ public sealed class ScenarioHarness
         return outp;
     }
 
+    /// <summary>The breadth check (ADR 0013): whichllm's recorded llama.cpp runs of the reference model (Llama 2 7B Q4_0,
+    /// dense) on many GPUs, each with the bandwidth the run states: estimate / measured per GPU.</summary>
+    public static IReadOnlyList<(string Gpu, double Measured, double Estimate)> BreadthCheck()
+    {
+        var (items, _) = Infrastructure.WhichllmDataConnector.ParseSpeedRuns(File.ReadAllText(Root("recorded", "whichllm-speed_runs.csv")));
+        var shape = new ModelShape(ArchitectureKind.Dense, [], 6.74, 6.74, null, null, 0, "dense");
+        var bpp = Quantization.Detect("Q4_0")!.BytesPerParam;
+        return [.. items.Where(x => x.Hardware?.BandwidthGbs is > 0).Select(x =>
+        {
+            var t = MachineTier.From([new GpuReading(24 * 1024, 0, x.Hardware!.Gpu ?? "", x.Hardware.BandwidthGbs)], 64);
+            var gb = 3.56 * 1.073741824 + 0.6;
+            return (x.Hardware.Gpu ?? "", x.TokPerSec, Memory.TokensPerSecond(shape, new Placement(gb, 0), t, bpp) ?? 0);
+        })];
+    }
+
     /// <summary>Speed estimates off by more than ×2 against a real measurement, or without a number (ADR 0013).</summary>
     public static IReadOnlyList<MeasuredSpeed> SpeedMisjudged(IReadOnlyList<MeasuredSpeed> speed)
         => [.. speed.Where(r => r.Ratio is not { } q || q > 2 || q < 0.5)];
@@ -332,6 +348,17 @@ public sealed class ScenarioHarness
             var logs = speed.Where(r => r.Ratio is > 0).Select(r => Math.Abs(Math.Log(r.Ratio!.Value))).OrderBy(x => x).ToList();
             if (logs.Count > 0)
                 sb.AppendLine($"\nMedian |log(estimate / measured)| {logs[logs.Count / 2]:0.00} (×{Math.Exp(logs[logs.Count / 2]):0.00}); worst ×{Math.Exp(logs[^1]):0.00}.");
+            sb.AppendLine();
+        }
+        if (speed is not null)
+        {
+            var breadth = BreadthCheck();
+            var ls = breadth.Select(b => Math.Abs(Math.Log(b.Estimate / b.Measured))).OrderBy(x => x).ToList();
+            var off = breadth.Where(b => b.Estimate / b.Measured is > 2 or < 0.5).ToList();
+            sb.AppendLine("### Breadth check: one dense model on many GPUs");
+            sb.AppendLine();
+            sb.AppendLine($"whichllm's recorded llama.cpp runs of the reference model (Llama 2 7B Q4_0) on {breadth.Count} GPUs with the bandwidth each run states (source `whichllm`, kind measurement): median |log(estimate / measured)| {ls[ls.Count / 2]:0.00} (×{Math.Exp(ls[ls.Count / 2]):0.00}); {off.Count} off by more than ×2 - " +
+                          "GPUs where compute or the backend, not the memory bandwidth, limits decoding (" + string.Join(", ", off.Select(o => o.Gpu).Distinct().Take(12)) + "). These rows test one model on hardware outside the scenario profiles; they are reported, tracked as an improvement (a compute floor for old GPUs and Vulkan), and not counted as scenario outliers.");
             sb.AppendLine();
         }
         // the consensus check (ADR 0012): every value it excluded or downweighted, so the rule can be seen not to drop legitimate data

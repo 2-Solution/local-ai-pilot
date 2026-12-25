@@ -52,7 +52,7 @@ public static class Consensus
     /// <summary>The capability dimension a benchmark measures; values are compared only within one dimension.</summary>
     public static readonly IReadOnlyDictionary<string, string> DefaultDimensions = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
-        [BenchmarkCatalog.Eci] = "general", [BenchmarkCatalog.ArenaOverall] = "general", [BenchmarkCatalog.AaIndex] = "general",
+        [BenchmarkCatalog.Eci] = "general", [BenchmarkCatalog.ArenaOverall] = "general", [BenchmarkCatalog.AaIndex] = "general", [BenchmarkCatalog.LiveBench] = "general",
         [BenchmarkCatalog.Aider] = "code", [BenchmarkCatalog.SweBench] = "code", [BenchmarkCatalog.TerminalBench] = "code",
         [BenchmarkCatalog.ArenaCoding] = "code",
         [BenchmarkCatalog.Bfcl] = "tools",

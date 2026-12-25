@@ -1,0 +1,13 @@
+gpu,vendor,compute_capability,bandwidth_gbps,file_gib,tok_per_sec,runs,backend,source
+FirePro S9300 X2,amd,,512.0,3.56,51.82,12,vulkan,llama.cpp#10879
+FirePro W8000,amd,,176.0,3.56,25.32,1,vulkan,llama.cpp#10879
+Radeon 550,amd,,56.0,3.56,10.2,1,vulkan,llama.cpp#10879
+Radeon AI PRO R9700,amd,,644.6,3.56,98.34,8,rocm,llama.cpp#15021
+Radeon AI PRO R9700,amd,,644.6,3.56,132.74,4,vulkan,llama.cpp#10879
+Radeon Instinct MI100,amd,,1230.0,3.56,110.48,6,rocm,llama.cpp#15021
+Radeon Instinct MI210,amd,,1640.0,3.56,127.34,8,rocm,llama.cpp#15021
+Radeon Instinct MI25,amd,,436.2,3.56,63.94,1,rocm,llama.cpp#15021
+Tesla V100 SXM2 32 GB,nvidia,7.0,898.0,6.79,68.14,2,cuda,llama.cpp#15013
+Tesla V100 SXM2 32 GB,nvidia,7.0,898.0,8.38,65.95,2,cuda,llama.cpp#15013
+Tesla V100 SXM2 32 GB,nvidia,7.0,898.0,18.4,31.27,2,cuda,llama.cpp#15013
+Tesla V100 SXM2 32 GB,nvidia,7.0,898.0,38.53,17.47,2,cuda,llama.cpp#15013

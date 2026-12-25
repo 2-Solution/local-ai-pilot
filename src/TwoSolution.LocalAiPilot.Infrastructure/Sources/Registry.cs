@@ -53,6 +53,8 @@ internal sealed class SourceRegistry : ISourceRegistry
         new(HuggingFaceConnector.Id, [SourceKinds.Metadata], HuggingFaceConnector.DefaultBase, true,
             (c, o) => new HuggingFaceConnector(c, o.Endpoints.GetValueOrDefault("api") ?? o.Url, o.Key())),
         new(WhichllmConnector.Id, [SourceKinds.Mapping], null, true, (c, o) => new WhichllmConnector(c, o.Url)),
+        new(WhichllmDataConnector.Id, [SourceKinds.Benchmark, SourceKinds.Mapping, SourceKinds.Measurement], WhichllmDataConnector.DefaultBase, true,
+            (c, o) => new WhichllmDataConnector(c, o.Url)),
         new(OverridesConnector.Id, [SourceKinds.Mapping], null, true, (c, _) => new OverridesConnector(c)),
     ];
 

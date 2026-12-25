@@ -27,7 +27,27 @@
     "by": "A project by",
     "source": "Source code on GitHub",
     "prior_title": "Prior art & acknowledgements",
-    "prior": "Ideas from whichllm, llmfit, llmrank and localllm-advisor; data from Epoch AI, LMArena, BFCL and the Hugging Face Hub; the Every Eval Ever schema; LocalAI, llama.cpp and vLLM. Details:"
+    "prior": "Ideas from whichllm, llmfit, llmrank and localllm-advisor; data from Epoch AI, LMArena, BFCL and the Hugging Face Hub; the Every Eval Ever schema; LocalAI, llama.cpp and vLLM. Details:",
+    "why_title": "Why LocalAiPilot?",
+    "why_rows": [
+      "Hardware fit (memory, quantization)",
+      "Architecture-aware speed and KV cache (MoE, MLA, hybrid)",
+      "Benchmarks merged on one common scale",
+      "Domain use cases (legal, medical, support, …)",
+      "Source link and date for every value",
+      "Cross-source consensus check (gross errors only)",
+      "Pluggable sources via an open protocol (Every Eval Ever)",
+      "LocalAI gallery as the catalog",
+      "Install and safe switch (load → warm-up → switch, cancel, back)",
+      "Main model plus a large fallback",
+      "Own measurements recalibrate",
+      "Tool-call probe against the real runtime",
+      "User ratings count",
+      "Daily check → suggested actions",
+      "REST API with Swagger, as a service",
+      "Configurable weights"
+    ],
+    "why_note": "✅ yes · 🔶 partly · ❌ no. Compared on 25.12.2026 from each project's public code and docs; these projects inspired parts of LocalAiPilot (see Prior art) — corrections welcome via issue."
   },
   "de": {
     "label": "Deutsch",
@@ -56,7 +76,27 @@
     "by": "Ein Projekt der",
     "source": "Quellcode auf GitHub",
     "prior_title": "Vorarbeiten & Danksagung",
-    "prior": "Ideen aus whichllm, llmfit, llmrank und localllm-advisor; Daten von Epoch AI, LMArena, BFCL und dem Hugging Face Hub; das Every-Eval-Ever-Schema; LocalAI, llama.cpp und vLLM. Details:"
+    "prior": "Ideen aus whichllm, llmfit, llmrank und localllm-advisor; Daten von Epoch AI, LMArena, BFCL und dem Hugging Face Hub; das Every-Eval-Ever-Schema; LocalAI, llama.cpp und vLLM. Details:",
+    "why_title": "Warum LocalAiPilot?",
+    "why_rows": [
+      "Hardware-Fit (Speicher, Quantisierung)",
+      "Architekturbewusste Geschwindigkeit und KV-Cache (MoE, MLA, Hybrid)",
+      "Benchmarks auf einer gemeinsamen Skala",
+      "Fach-Use-Cases (Recht, Medizin, Support, …)",
+      "Quelle mit Link und Datum für jeden Wert",
+      "Konsensprüfung über Quellen (nur grobe Fehler)",
+      "Eigene Quellen über ein offenes Protokoll (Every Eval Ever)",
+      "LocalAI-Galerie als Katalog",
+      "Installieren und sicher umschalten (laden → aufwärmen → umschalten, abbrechen, zurück)",
+      "Hauptmodell plus großes Fallback",
+      "Eigene Messungen kalibrieren nach",
+      "Tool-Call-Test gegen die echte Laufzeit",
+      "Bewertungen der Nutzer zählen",
+      "Tägliche Prüfung → vorgeschlagene Aktionen",
+      "REST-API mit Swagger, als Dienst",
+      "Einstellbare Gewichte"
+    ],
+    "why_note": "✅ ja · 🔶 teilweise · ❌ nein. Verglichen am 25.12.2026 anhand von öffentlichem Code und Dokumentation der Projekte; diese Projekte haben Teile von LocalAiPilot inspiriert (siehe Prior art) — Korrekturen gern per Issue."
   },
   "es": {
     "label": "Español",
@@ -85,7 +125,27 @@
     "by": "Un proyecto de",
     "source": "Código fuente en GitHub",
     "prior_title": "Trabajos previos y agradecimientos",
-    "prior": "Ideas de whichllm, llmfit, llmrank y localllm-advisor; datos de Epoch AI, LMArena, BFCL y Hugging Face Hub; el esquema Every Eval Ever; LocalAI, llama.cpp y vLLM. Detalles:"
+    "prior": "Ideas de whichllm, llmfit, llmrank y localllm-advisor; datos de Epoch AI, LMArena, BFCL y Hugging Face Hub; el esquema Every Eval Ever; LocalAI, llama.cpp y vLLM. Detalles:",
+    "why_title": "¿Por qué LocalAiPilot?",
+    "why_rows": [
+      "Ajuste al hardware (memoria, cuantización)",
+      "Velocidad y caché KV según la arquitectura (MoE, MLA, híbridos)",
+      "Benchmarks en una escala común",
+      "Casos de uso por dominio (legal, médico, soporte, …)",
+      "Fuente con enlace y fecha para cada valor",
+      "Comprobación de consenso entre fuentes (solo errores graves)",
+      "Fuentes conectables con un protocolo abierto (Every Eval Ever)",
+      "Galería de LocalAI como catálogo",
+      "Instalación y cambio seguro (cargar → calentar → cambiar, cancelar, volver)",
+      "Modelo principal más un fallback grande",
+      "Las mediciones propias recalibran",
+      "Prueba de llamadas a herramientas en el runtime real",
+      "Cuentan las valoraciones de los usuarios",
+      "Revisión diaria → acciones sugeridas",
+      "API REST con Swagger, como servicio",
+      "Pesos configurables"
+    ],
+    "why_note": "✅ sí · 🔶 en parte · ❌ no. Comparado el 25.12.2026 con el código y la documentación públicos de cada proyecto; estos proyectos inspiraron partes de LocalAiPilot (ver Prior art) — correcciones bienvenidas mediante un issue."
   },
   "fr": {
     "label": "Français",
@@ -114,7 +174,27 @@
     "by": "Un projet de",
     "source": "Code source sur GitHub",
     "prior_title": "Travaux antérieurs et remerciements",
-    "prior": "Idées issues de whichllm, llmfit, llmrank et localllm-advisor ; données d'Epoch AI, LMArena, BFCL et du Hugging Face Hub ; le schéma Every Eval Ever ; LocalAI, llama.cpp et vLLM. Détails :"
+    "prior": "Idées issues de whichllm, llmfit, llmrank et localllm-advisor ; données d'Epoch AI, LMArena, BFCL et du Hugging Face Hub ; le schéma Every Eval Ever ; LocalAI, llama.cpp et vLLM. Détails :",
+    "why_title": "Pourquoi LocalAiPilot ?",
+    "why_rows": [
+      "Adéquation au matériel (mémoire, quantification)",
+      "Vitesse et cache KV selon l'architecture (MoE, MLA, hybride)",
+      "Benchmarks sur une échelle commune",
+      "Cas d'usage métier (juridique, médical, support, …)",
+      "Source avec lien et date pour chaque valeur",
+      "Contrôle de consensus entre sources (erreurs grossières seulement)",
+      "Sources enfichables via un protocole ouvert (Every Eval Ever)",
+      "Galerie LocalAI comme catalogue",
+      "Installation et bascule sûre (charger → préchauffer → basculer, annuler, revenir)",
+      "Modèle principal plus un grand modèle de repli",
+      "Les mesures propres recalibrent",
+      "Test des appels d'outils sur le runtime réel",
+      "Les évaluations des utilisateurs comptent",
+      "Vérification quotidienne → actions proposées",
+      "API REST avec Swagger, en service",
+      "Pondérations configurables"
+    ],
+    "why_note": "✅ oui · 🔶 en partie · ❌ non. Comparé le 25.12.2026 à partir du code et de la documentation publics de chaque projet ; ces projets ont inspiré des parties de LocalAiPilot (voir Prior art) — corrections bienvenues via une issue."
   },
   "it": {
     "label": "Italiano",
@@ -143,7 +223,27 @@
     "by": "Un progetto di",
     "source": "Codice sorgente su GitHub",
     "prior_title": "Lavori precedenti e ringraziamenti",
-    "prior": "Idee da whichllm, llmfit, llmrank e localllm-advisor; dati da Epoch AI, LMArena, BFCL e Hugging Face Hub; lo schema Every Eval Ever; LocalAI, llama.cpp e vLLM. Dettagli:"
+    "prior": "Idee da whichllm, llmfit, llmrank e localllm-advisor; dati da Epoch AI, LMArena, BFCL e Hugging Face Hub; lo schema Every Eval Ever; LocalAI, llama.cpp e vLLM. Dettagli:",
+    "why_title": "Perché LocalAiPilot?",
+    "why_rows": [
+      "Adattamento all'hardware (memoria, quantizzazione)",
+      "Velocità e cache KV in base all'architettura (MoE, MLA, ibridi)",
+      "Benchmark su una scala comune",
+      "Casi d'uso di dominio (legale, medico, supporto, …)",
+      "Fonte con link e data per ogni valore",
+      "Controllo di consenso tra fonti (solo errori gravi)",
+      "Fonti collegabili con un protocollo aperto (Every Eval Ever)",
+      "Galleria LocalAI come catalogo",
+      "Installazione e cambio sicuro (carica → riscalda → cambia, annulla, torna indietro)",
+      "Modello principale più un grande fallback",
+      "Le misure proprie ricalibrano",
+      "Test delle chiamate agli strumenti sul runtime reale",
+      "Contano le valutazioni degli utenti",
+      "Controllo giornaliero → azioni suggerite",
+      "API REST con Swagger, come servizio",
+      "Pesi configurabili"
+    ],
+    "why_note": "✅ sì · 🔶 in parte · ❌ no. Confronto del 25.12.2026 sul codice e sulla documentazione pubblici di ogni progetto; questi progetti hanno ispirato parti di LocalAiPilot (vedi Prior art) — correzioni benvenute tramite issue."
   },
   "pt-BR": {
     "label": "Português (Brasil)",
@@ -172,7 +272,27 @@
     "by": "Um projeto da",
     "source": "Código-fonte no GitHub",
     "prior_title": "Trabalhos anteriores e agradecimentos",
-    "prior": "Ideias de whichllm, llmfit, llmrank e localllm-advisor; dados de Epoch AI, LMArena, BFCL e Hugging Face Hub; o esquema Every Eval Ever; LocalAI, llama.cpp e vLLM. Detalhes:"
+    "prior": "Ideias de whichllm, llmfit, llmrank e localllm-advisor; dados de Epoch AI, LMArena, BFCL e Hugging Face Hub; o esquema Every Eval Ever; LocalAI, llama.cpp e vLLM. Detalhes:",
+    "why_title": "Por que LocalAiPilot?",
+    "why_rows": [
+      "Ajuste ao hardware (memória, quantização)",
+      "Velocidade e cache KV conforme a arquitetura (MoE, MLA, híbridos)",
+      "Benchmarks em uma escala comum",
+      "Casos de uso por domínio (jurídico, médico, suporte, …)",
+      "Fonte com link e data para cada valor",
+      "Verificação de consenso entre fontes (só erros graves)",
+      "Fontes plugáveis por um protocolo aberto (Every Eval Ever)",
+      "Galeria do LocalAI como catálogo",
+      "Instalação e troca segura (carregar → aquecer → trocar, cancelar, voltar)",
+      "Modelo principal mais um fallback grande",
+      "Medições próprias recalibram",
+      "Teste de chamadas de ferramentas no runtime real",
+      "Avaliações dos usuários contam",
+      "Verificação diária → ações sugeridas",
+      "API REST com Swagger, como serviço",
+      "Pesos configuráveis"
+    ],
+    "why_note": "✅ sim · 🔶 em parte · ❌ não. Comparado em 25.12.2026 com o código e a documentação públicos de cada projeto; esses projetos inspiraram partes do LocalAiPilot (veja Prior art) — correções são bem-vindas por issue."
   },
   "nl": {
     "label": "Nederlands",
@@ -201,7 +321,27 @@
     "by": "Een project van",
     "source": "Broncode op GitHub",
     "prior_title": "Eerder werk en dankwoord",
-    "prior": "Ideeën uit whichllm, llmfit, llmrank en localllm-advisor; data van Epoch AI, LMArena, BFCL en de Hugging Face Hub; het Every Eval Ever-schema; LocalAI, llama.cpp en vLLM. Details:"
+    "prior": "Ideeën uit whichllm, llmfit, llmrank en localllm-advisor; data van Epoch AI, LMArena, BFCL en de Hugging Face Hub; het Every Eval Ever-schema; LocalAI, llama.cpp en vLLM. Details:",
+    "why_title": "Waarom LocalAiPilot?",
+    "why_rows": [
+      "Past op de hardware (geheugen, kwantisatie)",
+      "Architectuurbewuste snelheid en KV-cache (MoE, MLA, hybride)",
+      "Benchmarks op één gemeenschappelijke schaal",
+      "Domein-use-cases (juridisch, medisch, support, …)",
+      "Bron met link en datum bij elke waarde",
+      "Consensuscontrole tussen bronnen (alleen grove fouten)",
+      "Eigen bronnen via een open protocol (Every Eval Ever)",
+      "LocalAI-galerij als catalogus",
+      "Installeren en veilig wisselen (laden → opwarmen → wisselen, annuleren, terug)",
+      "Hoofdmodel plus groot fallbackmodel",
+      "Eigen metingen herkalibreren",
+      "Tool-call-test tegen de echte runtime",
+      "Beoordelingen van gebruikers tellen mee",
+      "Dagelijkse controle → voorgestelde acties",
+      "REST-API met Swagger, als dienst",
+      "Instelbare gewichten"
+    ],
+    "why_note": "✅ ja · 🔶 deels · ❌ nee. Vergeleken op 25.12.2026 op basis van de openbare code en documentatie van elk project; deze projecten inspireerden delen van LocalAiPilot (zie Prior art) — correcties welkom via een issue."
   },
   "pl": {
     "label": "Polski",
@@ -230,7 +370,27 @@
     "by": "Projekt firmy",
     "source": "Kod źródłowy na GitHubie",
     "prior_title": "Wcześniejsze prace i podziękowania",
-    "prior": "Pomysły z whichllm, llmfit, llmrank i localllm-advisor; dane z Epoch AI, LMArena, BFCL i Hugging Face Hub; schemat Every Eval Ever; LocalAI, llama.cpp i vLLM. Szczegóły:"
+    "prior": "Pomysły z whichllm, llmfit, llmrank i localllm-advisor; dane z Epoch AI, LMArena, BFCL i Hugging Face Hub; schemat Every Eval Ever; LocalAI, llama.cpp i vLLM. Szczegóły:",
+    "why_title": "Dlaczego LocalAiPilot?",
+    "why_rows": [
+      "Dopasowanie do sprzętu (pamięć, kwantyzacja)",
+      "Szybkość i pamięć KV zależne od architektury (MoE, MLA, hybrydy)",
+      "Benchmarki na wspólnej skali",
+      "Przypadki dziedzinowe (prawo, medycyna, wsparcie, …)",
+      "Źródło z linkiem i datą dla każdej wartości",
+      "Kontrola zgodności źródeł (tylko rażące błędy)",
+      "Własne źródła przez otwarty protokół (Every Eval Ever)",
+      "Galeria LocalAI jako katalog",
+      "Instalacja i bezpieczne przełączenie (ładowanie → rozgrzanie → przełączenie, anulowanie, powrót)",
+      "Model główny i duży model zapasowy",
+      "Własne pomiary rekalibrują",
+      "Test wywołań narzędzi w prawdziwym środowisku",
+      "Oceny użytkowników mają znaczenie",
+      "Codzienna kontrola → proponowane działania",
+      "REST API ze Swaggerem, jako usługa",
+      "Konfigurowalne wagi"
+    ],
+    "why_note": "✅ tak · 🔶 częściowo · ❌ nie. Porównanie z 25.12.2026 na podstawie publicznego kodu i dokumentacji projektów; te projekty zainspirowały części LocalAiPilot (zob. Prior art) — poprawki mile widziane w issue."
   },
   "tr": {
     "label": "Türkçe",
@@ -259,7 +419,27 @@
     "by": "Bir projesidir:",
     "source": "GitHub'da kaynak kodu",
     "prior_title": "Önceki çalışmalar ve teşekkürler",
-    "prior": "whichllm, llmfit, llmrank ve localllm-advisor'dan fikirler; Epoch AI, LMArena, BFCL ve Hugging Face Hub verileri; Every Eval Ever şeması; LocalAI, llama.cpp ve vLLM. Ayrıntılar:"
+    "prior": "whichllm, llmfit, llmrank ve localllm-advisor'dan fikirler; Epoch AI, LMArena, BFCL ve Hugging Face Hub verileri; Every Eval Ever şeması; LocalAI, llama.cpp ve vLLM. Ayrıntılar:",
+    "why_title": "Neden LocalAiPilot?",
+    "why_rows": [
+      "Donanıma uyum (bellek, nicemleme)",
+      "Mimariye göre hız ve KV önbelleği (MoE, MLA, hibrit)",
+      "Ortak bir ölçekte birleştirilmiş benchmark'lar",
+      "Alan kullanım senaryoları (hukuk, tıp, destek, …)",
+      "Her değer için bağlantı ve tarihli kaynak",
+      "Kaynaklar arası uzlaşı denetimi (yalnızca kaba hatalar)",
+      "Açık bir protokolle eklenebilen kaynaklar (Every Eval Ever)",
+      "Katalog olarak LocalAI galerisi",
+      "Kurulum ve güvenli geçiş (yükle → ısıt → geç, iptal, geri al)",
+      "Ana model ve büyük bir yedek model",
+      "Kendi ölçümler yeniden kalibre eder",
+      "Gerçek çalışma ortamında araç çağrısı testi",
+      "Kullanıcı puanları dikkate alınır",
+      "Günlük kontrol → önerilen eylemler",
+      "Swagger'lı REST API, servis olarak",
+      "Ayarlanabilir ağırlıklar"
+    ],
+    "why_note": "✅ evet · 🔶 kısmen · ❌ hayır. 25.12.2026 tarihinde her projenin herkese açık kodu ve belgelerinden karşılaştırıldı; bu projeler LocalAiPilot'un bazı bölümlerine ilham verdi (bkz. Prior art) — düzeltmeler için issue açabilirsiniz."
   },
   "ru": {
     "label": "Русский",
@@ -288,7 +468,27 @@
     "by": "Проект компании",
     "source": "Исходный код на GitHub",
     "prior_title": "Предшествующие работы и благодарности",
-    "prior": "Идеи из whichllm, llmfit, llmrank и localllm-advisor; данные Epoch AI, LMArena, BFCL и Hugging Face Hub; схема Every Eval Ever; LocalAI, llama.cpp и vLLM. Подробнее:"
+    "prior": "Идеи из whichllm, llmfit, llmrank и localllm-advisor; данные Epoch AI, LMArena, BFCL и Hugging Face Hub; схема Every Eval Ever; LocalAI, llama.cpp и vLLM. Подробнее:",
+    "why_title": "Почему LocalAiPilot?",
+    "why_rows": [
+      "Подбор под железо (память, квантование)",
+      "Скорость и KV-кэш с учётом архитектуры (MoE, MLA, гибриды)",
+      "Бенчмарки на единой шкале",
+      "Отраслевые сценарии (право, медицина, поддержка, …)",
+      "Источник со ссылкой и датой для каждого значения",
+      "Проверка согласованности источников (только грубые ошибки)",
+      "Подключаемые источники через открытый протокол (Every Eval Ever)",
+      "Галерея LocalAI как каталог",
+      "Установка и безопасное переключение (загрузка → прогрев → переключение, отмена, откат)",
+      "Основная модель плюс большая резервная",
+      "Собственные замеры перекалибруют",
+      "Проверка вызова инструментов на реальной среде",
+      "Оценки пользователей учитываются",
+      "Ежедневная проверка → предлагаемые действия",
+      "REST API со Swagger, как сервис",
+      "Настраиваемые веса"
+    ],
+    "why_note": "✅ да · 🔶 частично · ❌ нет. Сравнение от 25.12.2026 по открытому коду и документации проектов; эти проекты вдохновили части LocalAiPilot (см. Prior art) — исправления приветствуются через issue."
   },
   "zh-CN": {
     "label": "简体中文",
@@ -317,7 +517,27 @@
     "by": "出品方",
     "source": "GitHub 源代码",
     "prior_title": "前人工作与致谢",
-    "prior": "借鉴了 whichllm、llmfit、llmrank 和 localllm-advisor 的思路；数据来自 Epoch AI、LMArena、BFCL 和 Hugging Face Hub；采用 Every Eval Ever 模式；基于 LocalAI、llama.cpp 和 vLLM。详情："
+    "prior": "借鉴了 whichllm、llmfit、llmrank 和 localllm-advisor 的思路；数据来自 Epoch AI、LMArena、BFCL 和 Hugging Face Hub；采用 Every Eval Ever 模式；基于 LocalAI、llama.cpp 和 vLLM。详情：",
+    "why_title": "为什么选择 LocalAiPilot？",
+    "why_rows": [
+      "硬件适配（内存、量化）",
+      "按架构估算速度与 KV 缓存（MoE、MLA、混合架构）",
+      "基准测试统一到同一尺度",
+      "领域用例（法律、医疗、客服……）",
+      "每个数值都有来源链接和日期",
+      "跨来源一致性检查（只排除严重错误）",
+      "通过开放协议接入数据源（Every Eval Ever）",
+      "以 LocalAI 模型库为目录",
+      "安装与安全切换（加载 → 预热 → 切换，可取消、可回退）",
+      "主模型加大型备用模型",
+      "用自己的测量结果重新校准",
+      "在真实运行环境中测试工具调用",
+      "计入用户评价",
+      "每日检查 → 建议操作",
+      "带 Swagger 的 REST API，作为服务运行",
+      "可配置权重"
+    ],
+    "why_note": "✅ 是 · 🔶 部分 · ❌ 否。2026 年 12 月 25 日依据各项目公开的代码和文档对比；这些项目启发了 LocalAiPilot 的部分设计（见 Prior art）——欢迎通过 issue 提出更正。"
   },
   "ja": {
     "label": "日本語",
@@ -346,7 +566,27 @@
     "by": "開発元",
     "source": "GitHub のソースコード",
     "prior_title": "先行事例と謝辞",
-    "prior": "whichllm、llmfit、llmrank、localllm-advisor のアイデア、Epoch AI・LMArena・BFCL・Hugging Face Hub のデータ、Every Eval Ever スキーマ、LocalAI・llama.cpp・vLLM を利用しています。詳細："
+    "prior": "whichllm、llmfit、llmrank、localllm-advisor のアイデア、Epoch AI・LMArena・BFCL・Hugging Face Hub のデータ、Every Eval Ever スキーマ、LocalAI・llama.cpp・vLLM を利用しています。詳細：",
+    "why_title": "なぜ LocalAiPilot？",
+    "why_rows": [
+      "ハードウェア適合（メモリ、量子化）",
+      "アーキテクチャを考慮した速度と KV キャッシュ（MoE、MLA、ハイブリッド）",
+      "ベンチマークを共通スケールに統合",
+      "業務別ユースケース（法務、医療、サポートなど）",
+      "すべての値に出典リンクと日付",
+      "ソース間の合意チェック（重大な誤りのみ除外）",
+      "オープンなプロトコルでソースを追加（Every Eval Ever）",
+      "LocalAI ギャラリーをカタログとして使用",
+      "インストールと安全な切り替え（ロード → ウォームアップ → 切り替え、キャンセル、元に戻す）",
+      "メインモデルと大きなフォールバック",
+      "自分の計測で再キャリブレーション",
+      "実際のランタイムでツール呼び出しを検査",
+      "ユーザー評価を反映",
+      "毎日のチェック → 推奨アクション",
+      "Swagger 付き REST API（サービスとして）",
+      "重みを設定可能"
+    ],
+    "why_note": "✅ あり · 🔶 一部 · ❌ なし。2026 年 12 月 25 日に各プロジェクトの公開コードとドキュメントから比較。これらのプロジェクトは LocalAiPilot の一部に影響を与えています（Prior art を参照）。訂正は issue でお知らせください。"
   },
   "ko": {
     "label": "한국어",
@@ -375,6 +615,26 @@
     "by": "개발사",
     "source": "GitHub 소스 코드",
     "prior_title": "선행 작업과 감사의 말",
-    "prior": "whichllm, llmfit, llmrank, localllm-advisor의 아이디어, Epoch AI·LMArena·BFCL·Hugging Face Hub의 데이터, Every Eval Ever 스키마, LocalAI·llama.cpp·vLLM을 활용합니다. 자세히:"
+    "prior": "whichllm, llmfit, llmrank, localllm-advisor의 아이디어, Epoch AI·LMArena·BFCL·Hugging Face Hub의 데이터, Every Eval Ever 스키마, LocalAI·llama.cpp·vLLM을 활용합니다. 자세히:",
+    "why_title": "왜 LocalAiPilot인가?",
+    "why_rows": [
+      "하드웨어 적합성(메모리, 양자화)",
+      "아키텍처를 고려한 속도와 KV 캐시(MoE, MLA, 하이브리드)",
+      "벤치마크를 하나의 공통 척도로 통합",
+      "도메인 사용 사례(법률, 의료, 지원 등)",
+      "모든 값에 출처 링크와 날짜",
+      "출처 간 합의 검사(심각한 오류만 제외)",
+      "개방형 프로토콜로 소스 추가(Every Eval Ever)",
+      "LocalAI 갤러리를 카탈로그로 사용",
+      "설치와 안전한 전환(로드 → 워밍업 → 전환, 취소, 되돌리기)",
+      "메인 모델과 대형 폴백 모델",
+      "자체 측정으로 재보정",
+      "실제 런타임에서 도구 호출 검사",
+      "사용자 평가 반영",
+      "매일 점검 → 제안 작업",
+      "Swagger가 있는 REST API, 서비스 형태",
+      "가중치 설정 가능"
+    ],
+    "why_note": "✅ 예 · 🔶 부분 · ❌ 아니요. 2026년 12월 25일 각 프로젝트의 공개 코드와 문서를 기준으로 비교했습니다. 이 프로젝트들은 LocalAiPilot의 일부에 영감을 주었습니다(Prior art 참고). 수정 사항은 issue로 알려 주세요."
   }
 }

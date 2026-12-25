@@ -374,7 +374,7 @@ public static class BenchmarkCatalog
         ArenaOverall = "lmarena_overall", ArenaNonEnglish = "lmarena_non_english", ArenaCoding = "lmarena_coding",
         ArenaCreative = "lmarena_creative_writing", ArenaLonger = "lmarena_longer_query",
         Bfcl = "bfcl_overall", LegalBench = "legalbench", LawBench = "lawbench", OpenMedical = "open_medical_llm",
-        AaIndex = "aa_intelligence_index";
+        AaIndex = "aa_intelligence_index", LiveBench = "livebench";
 
     /// <summary>The anchor of the common scale, in order of preference: Epoch's capabilities index, then LMArena.</summary>
     public static readonly IReadOnlyList<string> Anchors = [Eci, ArenaOverall, AaIndex];
@@ -384,12 +384,13 @@ public static class BenchmarkCatalog
     public static string IdOf(string? name)
         => System.Text.RegularExpressions.Regex.Replace((name ?? "").Trim().ToLowerInvariant(), "[^a-z0-9]+", "_").Trim('_');
 
-    /// <summary>Per use case the matching benchmarks and their weights (BFCL is stale and weighs half); "general" is
+    /// <summary>Per use case the matching benchmarks and their weights (BFCL is stale and weighs half, so does LiveBench:
+    /// a copy of a January snapshot through an aggregator); "general" is
     /// the general profile.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> DefaultUseCases() =>
         new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.OrdinalIgnoreCase)
         {
-            [Weights.General] = new Dictionary<string, double> { [Eci] = 1.0, [ArenaOverall] = 1.0, [AaIndex] = 1.0 },
+            [Weights.General] = new Dictionary<string, double> { [Eci] = 1.0, [ArenaOverall] = 1.0, [AaIndex] = 1.0, [LiveBench] = 0.5 },
             ["programming"] = new Dictionary<string, double> { [Aider] = 1.0, [SweBench] = 1.0, [TerminalBench] = 1.0, [ArenaCoding] = 0.5 },
             ["data"] = new Dictionary<string, double> { [Bfcl] = 0.5 },
             ["support"] = new Dictionary<string, double> { [Bfcl] = 0.5, [ArenaNonEnglish] = 1.0 },

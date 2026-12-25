@@ -35,6 +35,10 @@ Artificial Analysis) average or pick one source and do not cross-check them.
 - Configuration `Weights:Consensus { Enabled, MinSources, Majority, MinRobustZ, MinPointGap, Mode, DownweightFactor,
   WeakBelow, CapabilityMinBenchmarks, SourceFindingRate, SourceFindingMin }`, validated like the other weights.
 
+- **Mirrors are one witness.** Per model and benchmark id only one value enters the book (the best variant), whichever
+  source delivered it; an aggregator that re-publishes a benchmark (whichllm's LiveBench copy) keeps that benchmark's id,
+  so it can never add a second vote for or against the same measurement.
+
 ## Consequences
 
 - With the built-in sources most models have at most three sources per dimension, so the rule rarely fires; it is a

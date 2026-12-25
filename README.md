@@ -23,6 +23,7 @@ safely: download first, load, then switch, and back to the old setup if anything
 
 It has an HTTP API (with Swagger UI) and no user interface of its own.
 
+- [Why LocalAiPilot?](#why-localaipilot)
 - [How it works](#how-it-works)
 - [Quick start](#quick-start)
 - [API](#api)
@@ -39,6 +40,31 @@ It has an HTTP API (with Swagger UI) and no user interface of its own.
 - [License](#license)
 
 <p align="center"><img src="docs/assets/how-it-works.svg" width="900" alt="How LocalAiPilot works: the catalog of the inference system, benchmark sources and LocalAI's own classification flow into LocalAiPilot; it checks memory and speed on this machine, scores the models per use case and proposes a main and a fallback model with sources; after approval it downloads, loads and switches them safely, with rollback."></p>
+
+<!-- why -->
+## Why LocalAiPilot?
+
+| | **LocalAiPilot** | [whichllm](https://github.com/Andyyyy64/whichllm) | [llmfit](https://github.com/AlexsJones/llmfit) | [localllm-advisor](https://github.com/localllm-advisor/localllm-advisor) | [llmrank](https://github.com/cholf5/llmrank) | [localmodel.run](https://localmodel.run) |
+|---|:---:|:---:|:---:|:---:|:---:|:---:|
+| Hardware fit (memory, quantization) | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
+| Architecture-aware speed and KV cache (MoE, MLA, hybrid) | ✅ | ✅ | ✅ | 🔶 | ❌ | 🔶 |
+| Benchmarks merged on one common scale | ✅ | ✅ | 🔶 | 🔶 | ❌ | ❌ |
+| Domain use cases (legal, medical, support, …) | ✅ | ❌ | 🔶 | 🔶 | 🔶 | 🔶 |
+| Source link and date for every value | ✅ | 🔶 | ❌ | ❌ | ✅ | ❌ |
+| Cross-source consensus check (gross errors only) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Pluggable sources via an open protocol (Every Eval Ever) | ✅ | ❌ | ❌ | 🔶 | ❌ | ❌ |
+| LocalAI gallery as the catalog | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Install and safe switch (load → warm-up → switch, cancel, back) | ✅ | 🔶 | 🔶 | ❌ | ❌ | ❌ |
+| Main model plus a large fallback | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Own measurements recalibrate | ✅ | 🔶 | ✅ | 🔶 | ❌ | ❌ |
+| Tool-call probe against the real runtime | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
+| User ratings count | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Daily check → suggested actions | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| REST API with Swagger, as a service | ✅ | ❌ | 🔶 | 🔶 | ❌ | ❌ |
+| Configurable weights | ✅ | 🔶 | 🔶 | ❌ | ❌ | ❌ |
+
+<sub>✅ yes · 🔶 partly · ❌ no. Compared on 25.12.2026 from each project's public code and docs; these projects inspired parts of LocalAiPilot (see [Prior art](#prior-art--acknowledgements)) — corrections welcome via issue.</sub>
+<!-- /why -->
 
 ## How it works
 
@@ -249,11 +275,14 @@ Built-in sources (each can be switched off and pointed at another host):
 | `bfcl` | benchmark (frozen) | independent | https://gorilla.cs.berkeley.edu | on, weight 0.5 |
 | `huggingface` | metadata | vendor | https://huggingface.co | on |
 | `whichllm-tables` | mapping | curated | bundled | on |
+| `whichllm` | benchmark (LiveBench copy), mapping, measurement | community | https://raw.githubusercontent.com/Andyyyy64/whichllm/v0.6.11/ | on |
 | `overrides` | mapping | curated | bundled + `overrides.json` in the data folder | on |
 | `artificial-analysis` | benchmark | independent | https://artificialanalysis.ai | **off** (its terms; needs a key) |
 
 There are no built-in legal or medical leaderboards with usable data: add them as your own sources (below). The
-`measurement` kind is read and listed but not yet used in the score.
+`measurement` kind is read and listed but not yet used in the score (the scenario harness checks the speed rules
+against it, ADR 0013). A source that copies another source's benchmark (whichllm's LiveBench) keeps its benchmark id:
+per model and benchmark only one value counts, so a mirror is never a second witness in the consensus check.
 
 ## Write your own source
 
@@ -344,6 +373,7 @@ The short `appsettings.json`:
     "bfcl":                { "Enabled": true,  "Url": null, "Weight": 0.5 },
     "huggingface":         { "Enabled": true,  "Url": null },
     "whichllm-tables":     { "Enabled": true,  "Url": null },
+    "whichllm":            { "Enabled": true,  "Url": null },
     "overrides":           { "Enabled": true },
     "artificial-analysis": { "Enabled": false, "Url": null, "ApiKey": null }
   },
@@ -436,6 +466,7 @@ Each signal in a proposal shows the weights that applied to it (`use_case_weight
 | [Hugging Face Hub](https://huggingface.co) model metadata | per repository | fetched (base model, dates, config) |
 | [LocalAI gallery](https://github.com/mudler/LocalAI) | per model | read from your inference system |
 | [whichllm](https://github.com/Andyyyy64/whichllm) name table `aa_names.json` | MIT | bundled (`Bundled/whichllm`) |
+| [whichllm](https://github.com/Andyyyy64/whichllm) data, release v0.6.11 (source `whichllm`) | MIT | fetched: its copy of [LiveBench](https://livebench.ai) (global average, raw, with LiveBench's link and date), the name table, the llama.cpp reference-model speed runs; **never** its Artificial Analysis-derived values, hand estimates or curated vision blend |
 | [Every Eval Ever](https://github.com/evaleval/every_eval_ever) schema | MIT | bundled (`spec/schemas/eee`) |
 | [Artificial Analysis](https://artificialanalysis.ai) | its terms | off by default; enable only if your use is allowed |
 
@@ -537,7 +568,8 @@ LocalAiPilot stands on other people's work. What we used or adopted, and what we
 
 - [whichllm](https://github.com/Andyyyy64/whichllm) (MIT) — evidence tiers for benchmark lookups (direct, base model,
   variant, same line) and the lineage lookup through Hugging Face `base_model`; its name table `aa_names.json` is
-  bundled with attribution. Its scraped values and its quantization table were not used.
+  bundled with attribution. The built-in source `whichllm` reads its published LiveBench copy, name table and
+  llama.cpp speed runs (pinned to a release); its Artificial Analysis-derived values and hand estimates are never used.
 - [llmfit](https://github.com/AlexsJones/llmfit) (MIT) — memory fit bands, the KV cache from the architecture, the
   tool-call probe through the real runtime (ideas, no code).
 - [llmrank](https://github.com/cholf5/llmrank) (MIT) — data hygiene: a source URL and an update date on every score.
