@@ -7,6 +7,9 @@
 | 2 | 10 | cross-source consensus check (ADR 0012): no value on the recorded data is fundamentally wrong by the rule and no capability claim is overruled - with the built-in sources no model has four sources in one dimension, so the check has nothing to judge yet; all ten remaining outliers have a concrete reason (below), the loop continues with ADR 0013 |
 | 3 | 6 | architecture-aware memory and speed (ADR 0013, cause 9): the MoE active share from the config's dimensions (the recorded Hugging Face metadata now carries them), expert offload, KV reads, routing and multi-GPU costs; the speed estimates are checked against 18 recorded real measurements (none off by more than ×2, median ×1.13). cpu-64 data and programming+data keep their main model, but one of our top 5 is now in the reference's top 10; on gpu-32 the larger MoE qwen3.5-122b-a10b with experts in RAM (about 14 tok/s) replaces gpt-oss-120b as the fallback |
 | 4 | 7 | the whichllm source (LiveBench copy, name table, llama.cpp speed runs; nothing derived from Artificial Analysis): no rule change. LiveBench (51) now backs qwen3-next-80b-a3b-thinking on cpu-64 programming+data, a leaderboard the reference does not use, so that scenario is again counted as "no leaderboard value" |
+| 5 | 19 | the operator's memory rules (ADR 0016): the fallback may use the whole GPU + RAM, the main model may spill into RAM when fast enough, tight models load with a q8_0 KV cache or a smaller context, inherited fine-tune values are discounted, close calls offer variants. The reference's fit rule was widened at the same time (GPU + 75 % RAM, the RAM part at the GPU's 0.7 efficiency), so this column is **not** comparable with round 4. Regression: 88 of 180 main models spilled into RAM - mostly 30B-A3B MoE models whose high catalog estimate (low benchmark coverage) beat measured smaller models - and 167 scenarios were "close calls" |
+| 6 | 24 | a spilling main model loses 3 points, a variant must be better on one axis. Still a regression: the penalty moved the picks to estimate-heavy GPU-only models (granite-4.2-8b:vllm, which was also sized as a Q4 file - a bug, fixed below), close calls 159. **Stopped: no improvement in round 6** (operator stop rule: stop as soon as a round brings no improvement) |
+| shipped | 5 (GPU-only reference) / 36 (GPU + RAM reference) | conservative defaults by principle, not fitted to the references: a main model spills into RAM only when no model fully on the GPU is within the switch margin (10 points) of it; a close call needs a score gap below 3 points and a material gain (1.5x faster while the recommendation is below 20 tok/s, or 10 quality points); vLLM/transformers entries without a quantization label are sized as BF16 and never spill. Judged like-for-like with round 4 (GPU-only reference): 5 outliers (≤ 7), top 3 / top 5 123 / 133 (≥ 117 / 129), overlap@5 2.36; close calls 16 of 180, RAM spill 37. Against the widened reference 36 outliers: it admits dense 26-32B models split over an 8-16 GB GPU and RAM at 70 % RAM efficiency, which LocalAiPilot's measured speed rule (ADR 0013: dense layers read RAM at 0.30) puts below 5 tok/s - whichllm does not propose them there either; the widened rule is reported, not used to accept outliers |
 
 Each fix has a unit test in `tests/TwoSolution.LocalAiPilot.UnitTests/Domain/ScenarioFixTests.cs` that fails without it.
 
@@ -44,13 +47,20 @@ Each fix has a unit test in `tests/TwoSolution.LocalAiPilot.UnitTests/Domain/Sce
 
 - *cpu-16 creative, office+support+creative - gpt-oss-20b-neo "too slow"*: the reference reads 20B as dense; the
   config shows a MoE with about 4B active, which runs well above 5 tok/s on that CPU.
-- *gpu-8 data, programming+data - gemma-3-4b instead of qwen3-8b*: Qwen3-8B with a 32k f16 KV cache needs 9.8 GB, more
-  than the 6.8 GB an 8 GB card leaves; the reference ignores the KV cache.
+- *gpu-8 creative - pocket-26b (shipped defaults)*: a 26B MoE with 4B active and its experts in RAM, chosen because
+  no model fully on the GPU comes within 10 points of it (ADR 0016); the GPU-only reference cannot admit a RAM split.
 - *cpu-32 data - nemotron-3.5-lightning instead of pocket-26b*: a close call on our scale (53 vs 50); the reference
   credits the Gemma 4 leaderboard values to the Korean fine-tune POCKET-26B.
-- *gpu-12 programming+data - qwen3.5-9b-deepseek-v4-flash; cpu-64 programming+data - qwen3-next-80b-a3b-thinking (since round 4: backed by whichllm's LiveBench copy, which the reference does not read)*:
+- *cpu-64 programming+data - qwen3-next-80b-a3b-thinking (since round 4: backed by whichllm's LiveBench copy, which the reference does not read)*:
   models without a leaderboard row of their own that LocalAI's catalog and the base model's values rate high; the
   reference only knows models with exact rows.
+
+Resolved with the shipped defaults: *gpu-8 data, programming+data* (gemma-3-4b) and *gpu-12 programming+data*.
+Found in the round-6 review and checked: qwen3-14b's "no leaderboard value" is correct (its rows are ECI and BFCL only,
+none of the programming or office reference leaderboards); ternary-bonsai-2.5-27b and the Qwen3-Next "thinking" entry
+carry values through their lineage (a quantization of Qwen3.8-27B; a name mapping to the Qwen3-Next line) that the
+reference, which matches exact names only, cannot see - tracked as an improvement (a ternary re-training and a thinking
+variant should not count as the same weights).
 
 Resolved in round 3: *gpu-32 programming, programming+data - fallback gpt-oss-120b* (a larger MoE with experts offloaded
 to RAM is now estimated correctly and preferred) and *cpu-64 data*.

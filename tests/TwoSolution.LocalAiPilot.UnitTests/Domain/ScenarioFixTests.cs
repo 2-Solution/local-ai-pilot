@@ -58,6 +58,15 @@ public sealed class ScenarioFixTests
     }
 
     [Fact]
+    public void AVllmEntryWithoutALabelIsSizedAsFullPrecision()
+    {
+        Quantization.Of(M("granite-4.2-8b:vllm")).ShouldBe(Quantization.FullPrecision);
+        Quantization.Of(M("granite-4.2-8b-transformers")).ShouldBe(Quantization.FullPrecision);
+        Quantization.Of(M("granite-4.2-8b")).ShouldBe(Quantization.Default);
+        Quantization.Of(M("granite-4.2-8b:vllm") with { Files = ["granite-8b-Q4_K_M.gguf"] }).Label.ShouldBe("Q4_K_M");
+    }
+
+    [Fact]
     public void ActiveParametersComeFromTheCardTheLineageOrTheConfig()
     {
         ModelReading.ActiveParams("pocket-26b", "A Gemma 4 26B-A4B mixture-of-experts model.", 26).ShouldBe(4);

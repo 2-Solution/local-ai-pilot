@@ -57,12 +57,18 @@ public static class Quantization
         var d = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         foreach (var (_, i) in Table) d.TryAdd(i.Label, i.Penalty);
         d.TryAdd(Default.Label.TrimEnd('?') + "?", Default.Penalty);
+        d.TryAdd(FullPrecision.Label, FullPrecision.Penalty);
         return d;
     }
 
+    /// <summary>An unquantized entry of a full-precision backend (vLLM, transformers, SGLang load the safetensors as
+    /// published): BF16, 2 bytes per weight - not the GGUF default (bug found in the round-6 review: a ':vllm' entry
+    /// was sized and timed as a Q4 file).</summary>
+    public static readonly QuantInfo FullPrecision = new("BF16?", 0.0, 2.0);
+
     public static QuantInfo Of(GalleryModel m, IReadOnlyDictionary<string, double>? penalties = null)
     {
-        var own = Detect(m.Name, m.Files) ?? Default;
+        var own = Detect(m.Name, m.Files) ?? (ModelReading.FullPrecisionBackend(m.Name) ? FullPrecision : Default);
         if (penalties is not null && penalties.TryGetValue(own.Label, out var p)) own = own with { Penalty = p };
         // a reference table may rate a file as a better type when an independent measurement shows it (whichllm quant_quality)
         if (m.RatedQuant is { } rated && Detect(rated) is { } better && better.Penalty < own.Penalty)

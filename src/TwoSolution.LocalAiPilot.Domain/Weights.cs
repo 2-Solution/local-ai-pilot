@@ -15,8 +15,9 @@ public sealed record SignalWeights(
 public sealed record RankingWeights(double SwitchMargin = 10, double GoodMargin = 10, double MinTokPerSec = 5, double SoftSpeedTokPerSec = 8,
                                     bool MainMayUseRam = true, bool FallbackMayUnloadMain = true, double FallbackUnloadPenalty = 5,
                                     int MinContextTokens = 8192, bool KvCacheQ8 = true,
-                                    double CloseCallMargin = 5, int MaxVariants = 3, double CloseCallSpeedRatio = 1.5,
-                                    double CloseCallQualityGap = 3, double CloseCallSizeRatio = 1.5);
+                                    double CloseCallMargin = 3, int MaxVariants = 3, double CloseCallSpeedRatio = 1.5,
+                                    double CloseCallQualityGap = 10, double CloseCallSizeRatio = 1.5, double RamSpillPenalty = 0,
+                                    double CloseCallComfortTokPerSec = 20);
 
 /// <summary>Every weight of the scoring, with the defaults in code; the operator overrides single values (section
 /// Weights). Origins: the default trust per source origin. UseCases: per use case the weight per benchmark id
@@ -157,6 +158,8 @@ public sealed record Weights(
         if (r.CloseCallMargin is < 0 or > 50) e.Add("Weights:Ranking:CloseCallMargin: must be between 0 and 50");
         if (r.MaxVariants is < 1 or > 5) e.Add("Weights:Ranking:MaxVariants: must be between 1 and 5");
         if (r.CloseCallSpeedRatio is < 1 or > 10 || r.CloseCallSizeRatio is < 1 or > 10) e.Add("Weights:Ranking:CloseCallSpeedRatio/CloseCallSizeRatio: must be between 1 and 10");
+        if (r.CloseCallComfortTokPerSec is < 0 or > 1000) e.Add("Weights:Ranking:CloseCallComfortTokPerSec: must be between 0 and 1000");
+        if (r.RamSpillPenalty is < 0 or > 50) e.Add("Weights:Ranking:RamSpillPenalty: must be between 0 and 50");
         if (r.CloseCallQualityGap is < 0 or > 50) e.Add("Weights:Ranking:CloseCallQualityGap: must be between 0 and 50");
         if (s.DerivativeDiscount is < 0 or > 0.9) e.Add("Weights:Signals:DerivativeDiscount: must be between 0 and 0.9");
         e.AddRange(Consensus.Validate());

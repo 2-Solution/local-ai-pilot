@@ -12,6 +12,12 @@ public static class Variants
 {
     public const string Fastest = "fastest", Balanced = "balanced", MostAccurate = "most_accurate", Smallest = "smallest";
 
+    /// <summary>The trade-offs that make a variant worth offering: it must be better than the recommendation on at least
+    /// one axis (a choice that is only slower, weaker or larger is no choice).</summary>
+    /// Only a material gain qualifies: CloseCallSpeedRatio faster or CloseCallQualityGap (default: the switch margin)
+    /// more accurate; GPU vs RAM, context and size are described as trade-offs but do not make a close call alone.
+    public static readonly IReadOnlySet<string> Advantages = new HashSet<string> { "faster", "more_accurate" };
+
     /// <summary>The quality without the soft speed factor (the score a fast and a slow model are compared on).</summary>
     public static double Quality(Candidate c) => c.Score.SpeedFactor > 0 ? c.Score.Final / c.Score.SpeedFactor : c.Score.Final;
 
@@ -23,7 +29,8 @@ public static class Variants
         var outp = new List<Coded>();
         if (x.TokS is { } xs && r.TokS is { } rs && rs > 0)
         {
-            if (xs >= rs * w.CloseCallSpeedRatio) outp.Add(Coded.Of("faster", ("from_tok_s", rs), ("to_tok_s", xs)));
+            // faster is a material gain only while the recommendation is below a comfortable speed
+            if (xs >= rs * w.CloseCallSpeedRatio && rs < w.CloseCallComfortTokPerSec) outp.Add(Coded.Of("faster", ("from_tok_s", rs), ("to_tok_s", xs)));
             else if (rs >= xs * w.CloseCallSpeedRatio) outp.Add(Coded.Of("slower", ("from_tok_s", rs), ("to_tok_s", xs)));
         }
         var dq = Quality(x) - Quality(r);
@@ -48,7 +55,7 @@ public static class Variants
     {
         if (recommended is null || w.MaxVariants < 2) return [];
         var close = ranked.Where(c => c.Name != recommended.Name && Math.Abs(c.Strength - recommended.Strength) < w.CloseCallMargin)
-                          .Select(c => (C: c, T: Tradeoffs(c, recommended, w))).Where(x => x.T.Count > 0).ToList();
+                          .Select(c => (C: c, T: Tradeoffs(c, recommended, w))).Where(x => x.T.Any(t => Advantages.Contains(t.Code))).ToList();
         if (close.Count == 0) return [];
         var pool = close.Select(x => x.C).Append(recommended).ToList();
         var picks = new List<Candidate> { recommended };
@@ -56,7 +63,7 @@ public static class Variants
         Take(pool.Where(c => c.TokS is not null).OrderByDescending(c => c.TokS).FirstOrDefault());
         Take(pool.OrderByDescending(Quality).FirstOrDefault());
         Take(pool.Where(c => c.SizeGb is not null).OrderBy(c => c.SizeGb).FirstOrDefault());
-        foreach (var x in close) Take(x.C);
+        foreach (var x in close.OrderByDescending(x => x.C.Strength)) Take(x.C);
         string Label(Candidate c)
         {
             if (pool.Where(p => p.TokS is not null).OrderByDescending(p => p.TokS).FirstOrDefault()?.Name == c.Name && picks.Count > 1

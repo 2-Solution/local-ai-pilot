@@ -126,4 +126,9 @@ public sealed class RankingSettings
     public double? CloseCallSpeedRatio { get; set; }
     public double? CloseCallQualityGap { get; set; }
     public double? CloseCallSizeRatio { get; set; }
+    /// <summary>Points a main model loses when part of it sits in RAM: at about equal quality the model fully on the
+    /// GPU wins (default 3).</summary>
+    public double? RamSpillPenalty { get; set; }
+    /// <summary>Above this speed of the recommendation, a faster variant is no material gain (default 20 tok/s).</summary>
+    public double? CloseCallComfortTokPerSec { get; set; }
 }

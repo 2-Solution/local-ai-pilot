@@ -145,7 +145,7 @@ public sealed class MemoryRulesTests
 
     // --- 5. close calls: a few labelled variants instead of one answer --------------------------------------------
 
-    static Weights Close(double margin) => With(Weights.Default.Ranking with { CloseCallMargin = margin });
+    static Weights Close(double margin) => With(Weights.Default.Ranking with { CloseCallMargin = margin, CloseCallComfortTokPerSec = 1000, CloseCallQualityGap = 3 });
 
     [Fact]
     public void ACloseCallOffersLabelledVariantsWithTheirTradeoffs()

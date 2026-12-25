@@ -176,7 +176,8 @@ public sealed class WeightsUseCase(PilotPorts ports)
             rk.FallbackUnloadPenalty ?? d.Ranking.FallbackUnloadPenalty, rk.MinContextTokens ?? d.Ranking.MinContextTokens,
             rk.KvCacheQ8 ?? d.Ranking.KvCacheQ8, rk.CloseCallMargin ?? d.Ranking.CloseCallMargin, rk.MaxVariants ?? d.Ranking.MaxVariants,
             rk.CloseCallSpeedRatio ?? d.Ranking.CloseCallSpeedRatio, rk.CloseCallQualityGap ?? d.Ranking.CloseCallQualityGap,
-            rk.CloseCallSizeRatio ?? d.Ranking.CloseCallSizeRatio);
+            rk.CloseCallSizeRatio ?? d.Ranking.CloseCallSizeRatio, rk.RamSpillPenalty ?? d.Ranking.RamSpillPenalty,
+            rk.CloseCallComfortTokPerSec ?? d.Ranking.CloseCallComfortTokPerSec);
         var cs = s.Consensus;
         var dc = d.Consensus;
         var consensus = cs is null ? null : new ConsensusSettings(cs.Enabled ?? dc.Enabled, cs.MinSources ?? dc.MinSources, cs.Majority ?? dc.Majority,
@@ -211,7 +212,8 @@ public sealed class WeightsUseCase(PilotPorts ports)
             ["fallback_unload_penalty"] = w.Ranking.FallbackUnloadPenalty, ["min_context_tokens"] = w.Ranking.MinContextTokens,
             ["kv_cache_q8"] = w.Ranking.KvCacheQ8, ["close_call_margin"] = w.Ranking.CloseCallMargin, ["max_variants"] = w.Ranking.MaxVariants,
             ["close_call_speed_ratio"] = w.Ranking.CloseCallSpeedRatio, ["close_call_quality_gap"] = w.Ranking.CloseCallQualityGap,
-            ["close_call_size_ratio"] = w.Ranking.CloseCallSizeRatio,
+            ["close_call_size_ratio"] = w.Ranking.CloseCallSizeRatio, ["ram_spill_penalty"] = w.Ranking.RamSpillPenalty,
+            ["close_call_comfort_tok_per_sec"] = w.Ranking.CloseCallComfortTokPerSec,
         }, w.Anchors, error)
         {
             Abilities = w.Abilities, Tags = w.Tags,

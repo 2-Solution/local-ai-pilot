@@ -171,7 +171,7 @@ public static class Selection
             var (fam, ver) = ModelReading.Generation(gname);
             var (card, note) = ModelReading.QualityScore(m);
             var tier = ModelReading.QualityTier(m);
-            var score = Scoring.Score(name, m, Scoring.Estimate(share, tier, p, card), ctx, 0, tokS, p, caps);
+            var score = Scoring.Score(name, m, Scoring.Estimate(share, tier, p, card), ctx, fit.Spills ? rk.RamSpillPenalty : 0, tokS, p, caps);
             var filters = new List<Coded>
             {
                 Coded.Of("memory", ("need_gb", size), ("budget_gb", R1(fit.BudgetGb))),
@@ -191,6 +191,11 @@ public static class Selection
                 Placement = pl, LoadContext = fit.Context, KvCache = fit.KvCache, LoadReduced = fit.Reduced,
             });
         }
+        // a RAM spill must buy a clear quality gain (ADR 0016): a spilling model stays only when no model fully on the GPU
+        // (or in RAM on a CPU machine) is within the switch margin of it
+        var mainStays = outp.Where(x => x.Placement is not { RamGb: > 0 } || t.Gpus == 0).ToList();
+        outp = [.. outp.Where(x => t.Gpus == 0 || x.Placement is not { RamGb: > 0 } || x.Name == active
+                                   || !mainStays.Any(y => y.Strength >= x.Strength - ctx.W.Ranking.SwitchMargin))];
         // a model that shows nothing, or none of the use cases' abilities, ranks below the others - unless a benchmark
         // knows it (the catalog's strongest models often carry no tags at all); ties: the newer generation, then installed
         return [.. Pareto(outp).OrderBy(x => x.Tier == "plain" && x.Score.EstimateOnly)

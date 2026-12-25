@@ -197,7 +197,7 @@ public static class Memory
         if (full is null) return new(null, true, null, null, kv0, false, false, gpuOnly);
         if (FitBand.Of(full.Value, gpuOnly) != FitBand.TooTight)
             return new(full, true, Place(full, t), ctx0, kv0, false, false, gpuOnly);
-        var vllm = cfg.Backend.Contains("vllm", StringComparison.OrdinalIgnoreCase);
+        var vllm = ModelReading.Vllm(m, cfg.Backend);
         if (!vllm)
         {
             var tries = new List<(int Ctx, double Kv)>();

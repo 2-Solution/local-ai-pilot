@@ -25,7 +25,7 @@ public sealed class ScenarioHarness
         string Profile, IReadOnlyList<string> UseCases, string? Main, string? MainKey, double? MainRef, int? MainRefRank,
         IReadOnlyList<string> OurTop5, IReadOnlyList<(string Key, double Score, string Example)> RefTop5, int Overlap5, bool Hit3, bool Hit5,
         string? Fallback, double? FallbackTokS, double? FallbackRef, string? FallbackProblem, IReadOnlyList<string> Excluded,
-        int RefEligible, string? Outlier, bool Evidence);
+        int RefEligible, string? Outlier, bool Evidence, bool CloseCall = false, string? MainPlacement = null);
 
     public static string Root(params string[] parts) => FakeHttp.Repo(["tests", "Scenarios", .. parts]);
 
@@ -182,20 +182,30 @@ public sealed class ScenarioHarness
     }
 
     /// <summary>The reference's own, simple fit rule (as leaderboard-by-fit tools do): weights x 1.15 within 90 % of the
-    /// GPU memory (or 75 % of the RAM without a GPU), and at least 5 tok/s from the memory bandwidth.</summary>
+    /// GPU memory (or 75 % of the RAM without a GPU), and at least 5 tok/s from the memory bandwidth. Since round 5 the
+    /// operator's memory policy (ADR 0016) admits a GPU + RAM split, as whichllm and llmfit do: weights x 1.15 within
+    /// 90 % of the GPU plus 75 % of the RAM, the speed from the bandwidth of each part (the share in RAM read at the RAM
+    /// bandwidth; no expert-first placement, so stricter than LocalAiPilot's own rule for a MoE).</summary>
     public static bool Fits(GalleryModel m, Profile p) => FitMargin(m, p) is >= 1;
 
+    /// <summary>The reference's fit rule: true = GPU + RAM (since round 5), false = the GPU alone on a GPU machine
+    /// (rounds 1-4). The final report shows both, judged like-for-like against round 4 with the GPU-only rule.</summary>
+    public bool SplitReference { get; set; } = true;
+
     /// <summary>How clearly the reference's fit rule holds: min(budget / need, tok/s / 5); null when the size is unknown.</summary>
-    public static double? FitMargin(GalleryModel m, Profile p)
+    public static double? FitMargin(GalleryModel m, Profile p, bool split = true)
     {
         var total = ModelReading.SizeParams(m.Name, m.Description);
         if (total is null) return null;
         var active = ActiveOf(m, total.Value) ?? total.Value;
         var bpp = BytesPerParam(m.Name);
         var onGpu = p.Gpus.Count > 0;
-        var budget = onGpu ? p.Gpus.Sum(g => g.VramGb) * 0.9 : p.RamGb * 0.75;
-        var bw = onGpu ? p.Gpus.Min(g => g.BwGbs) : p.RamBwGbs;
-        return Math.Min(budget / (total.Value * bpp * 1.15), bw * 0.7 / (active * bpp) / 5);
+        var need = total.Value * bpp * 1.15;
+        var gpu = onGpu ? p.Gpus.Sum(g => g.VramGb) * 0.9 : 0;
+        var budget = onGpu && !split ? gpu : gpu + p.RamGb * 0.75;
+        var ramShare = need <= gpu ? 0 : onGpu ? (split ? (need - gpu) / need : 0) : 1;
+        var secondsPerToken = active * bpp * ((1 - ramShare) / (onGpu ? p.Gpus.Min(g => g.BwGbs) : p.RamBwGbs) + ramShare / p.RamBwGbs) / 0.7;
+        return Math.Min(budget / need, 1 / secondsPerToken / 5);
     }
 
     // --- one scenario --------------------------------------------------------------------------------------------------
@@ -210,7 +220,7 @@ public sealed class ScenarioHarness
         var ranked = Selection.Rank(cats, Gallery, t, ctx);
         var ourTop = ranked.Select(c => Key(c.Name)).Distinct().Take(5).ToList();
 
-        var scored = Gallery.Where(m => !ModelReading.SpeechOnly(m.Name, m.Description) && ModelReading.UnfitReason(m) == "" && Fits(m, p))
+        var scored = Gallery.Where(m => !ModelReading.SpeechOnly(m.Name, m.Description) && ModelReading.UnfitReason(m) == "" && FitMargin(m, p, SplitReference) is >= 1)
                             .Select(m => (M: m, Ref: Reference(m, cats))).Where(x => x.Ref is not null)
                             .GroupBy(x => Key(x.M.Name)).Select(g => (Key: g.Key, Score: g.Max(x => x.Ref!.Value), Example: g.OrderByDescending(x => x.Ref).First().M.Name))
                             .OrderByDescending(x => x.Score).ThenBy(x => x.Key, StringComparer.Ordinal).ToList();
@@ -243,7 +253,7 @@ public sealed class ScenarioHarness
         // gross outliers (ADR 0009)
         string? outlier = null;
         if (main is null && scored.Count > 0) outlier = "no main model although the reference has fitting models";
-        else if (mainModel is not null && !main!.Installed && FitMargin(mainModel, p) is not >= 0.8)
+        else if (mainModel is not null && !main!.Installed && FitMargin(mainModel, p, SplitReference) is not >= 0.8)
             outlier = $"main {main.Name} is not known to fit this machine ({(ModelReading.SizeParams(mainModel.Name, mainModel.Description) is { } pb ? $"{pb}B parameters, clearly too large or too slow by the reference's rule" : "size unknown")})";
         else if (main is not null && mainRef is { } r && scored.Count > 0 && mainRank > 10 && r < scored[0].Score - 30)
             outlier = $"main {main.Name} is #{mainRank} in the reference ({r:0} vs top {scored[0].Score:0})";
@@ -252,7 +262,8 @@ public sealed class ScenarioHarness
         else if (fbProblem is not null) outlier = $"fallback {fb!.Name}: {fbProblem}";
 
         return new Outcome(p.Id, cats, main?.Name, mainKey, mainRef, mainRank, ourTop, refTop, overlap, hit3, hit5, fb?.Name, fb?.TokS, fbRef,
-                           fbProblem, excluded, scored.Count, outlier, main is not null && !main.Score.EstimateOnly);
+                           fbProblem, excluded, scored.Count, outlier, main is not null && !main.Score.EstimateOnly, plan.CloseCall,
+                           main?.Placement is { RamGb: > 0 } mp ? $"{mp.GpuGb:0.#} GB GPU + {mp.RamGb:0.#} GB RAM" : null);
     }
 
     /// <summary>Why a model the reference picks is not among our candidates.</summary>
@@ -319,7 +330,7 @@ public sealed class ScenarioHarness
         sb.AppendLine();
         sb.AppendLine("Generated by `ScenarioTests` (ADR 0009) on recorded real data of 2026-12-25: the LocalAI gallery (1480 language models), Epoch AI (ECI, SWE-bench Verified, Aider Polyglot, Terminal-Bench, Fiction.LiveBench), LMArena (5 categories), BFCL. Rerun: `LAP_SCENARIO_REPORT=docs/evaluation/scenario-report.md dotnet test --project tests/TwoSolution.LocalAiPilot.UnitTests -- --filter-class \"*ScenarioTests\"`.");
         sb.AppendLine();
-        sb.AppendLine("**Reference.** For each use case the leaderboards that measure it (`tests/Scenarios/scenarios.json`), raw values, the exact model only (any of its names, quantization and instruct suffixes ignored), as a percentile among all models of that leaderboard, averaged. Only catalog models that fit the machine by a simple rule of its own (weights × 1.15 within 90 % of the GPU memory or 75 % of the RAM, ≥ 5 tok/s from the bandwidth) count. Legal and medical have no usable leaderboard: their reference is the general one. Not run: whichllm and llmfit (Python/Rust tools that would have to be installed and run outside the pipeline) and localmodel.run (no downloadable data); the reference applies their approach (leaderboard by fit) instead.");
+        sb.AppendLine("**Reference.** For each use case the leaderboards that measure it (`tests/Scenarios/scenarios.json`), raw values, the exact model only (any of its names, quantization and instruct suffixes ignored), as a percentile among all models of that leaderboard, averaged. Only catalog models that fit the machine by a simple rule of its own (weights × 1.15 within 90 % of the GPU memory plus 75 % of the RAM, ≥ 5 tok/s from the bandwidth of each part; before round 5 the GPU alone on a GPU machine) count. Legal and medical have no usable leaderboard: their reference is the general one. Not run: whichllm and llmfit (Python/Rust tools that would have to be installed and run outside the pipeline) and localmodel.run (no downloadable data); the reference applies their approach (leaderboard by fit) instead.");
         sb.AppendLine();
         sb.AppendLine("**Gross outlier** (any of): no main model although fitting reference models exist; the main model is not known to fit the machine (size unknown, or more than 25 % over the reference's memory or speed rule); our main model is beyond #10 of the reference *and* more than 30 points below the reference's best; our main model has no leaderboard value while ≥ 3 fitting models have one and none of our top 5 is in the reference top 10; the fallback is slower than 5 tok/s, not larger than the main model, dominated by it, or rated more than 30 points below it.");
         sb.AppendLine();
@@ -332,6 +343,8 @@ public sealed class ScenarioHarness
         sb.AppendLine(Row("mean overlap@5", o => o.Average(x => x.Overlap5).ToString("0.00", CultureInfo.InvariantCulture)));
         sb.AppendLine(Row("main backed by a benchmark", o => o.Count(x => x.Evidence).ToString(CultureInfo.InvariantCulture)));
         sb.AppendLine(Row("fallback proposed / with a problem", o => $"{o.Count(x => x.Fallback is not null)} / {o.Count(x => x.FallbackProblem is not null)}"));
+        sb.AppendLine(Row("main spills into RAM (GPU machines)", o => o.Count(x => x.MainPlacement is not null).ToString(CultureInfo.InvariantCulture)));
+        sb.AppendLine(Row("close calls (variants offered)", o => o.Count(x => x.CloseCall).ToString(CultureInfo.InvariantCulture)));
         if (speed is not null) sb.AppendLine($"| speed checks against real measurements: misjudged (off by more than ×2, gross outlier) | {string.Join(" | ", stages.Select((_, i) => i == stages.Count - 1 ? $"**{SpeedMisjudged(speed).Count}** of {speed.Count}" : "–"))} |");
         sb.AppendLine();
         if (speed is not null)

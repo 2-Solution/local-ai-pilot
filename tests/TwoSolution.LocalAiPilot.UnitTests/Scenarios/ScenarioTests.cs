@@ -7,9 +7,9 @@ namespace TwoSolution.LocalAiPilot.Tests;
 /// LAP_SCENARIO_REPORT set, the run writes the report (before = the baseline file, after = this run).</summary>
 public sealed class ScenarioTests
 {
-    /// <summary>The gross outliers this run may have: 88 before the fixes, 10 after round 1, 6 after round 3 (ADR 0013), 7 with the whichllm source; docs/evaluation/scenario-fixes.md
+    /// <summary>The gross outliers this run may have: 88 before the fixes, 10 after round 1, 6 after round 3 (ADR 0013), 7 with the whichllm source, 5 with the shipped defaults of ADR 0016 (GPU-only reference, like-for-like); docs/evaluation/scenario-fixes.md
     /// explains each accepted one. A change that adds an outlier fails here.</summary>
-    const int AcceptedOutliers = 7;
+    const int AcceptedOutliers = 5;
 
     [Fact]
     public async Task NoGrossOutlierAgainstTheLeaderboards()
@@ -21,6 +21,11 @@ public sealed class ScenarioTests
         var h = await ScenarioHarness.LoadAsync(weights, ct);
         h.Gallery.Count.ShouldBeGreaterThan(1000);
         h.Book.ShouldNotBeNull();
+        // the shipped defaults against both references (ADR 0009): the GPU-only fit rule of rounds 1-4 (like-for-like
+        // with round 4, the one the accepted outliers count) and the GPU + RAM rule of rounds 5-6
+        h.SplitReference = true;
+        var splitOutcomes = h.Profiles.SelectMany(p => h.UseCaseSets.Select(c => h.Run(p, c, weights))).ToList();
+        h.SplitReference = false;
         var outcomes = h.Profiles.SelectMany(p => h.UseCaseSets.Select(c => h.Run(p, c, weights))).ToList();
         outcomes.Count.ShouldBe(h.Profiles.Count * h.UseCaseSets.Count);
 
@@ -43,7 +48,8 @@ public sealed class ScenarioTests
                 if (parts.Length == 2 && File.Exists(f))
                     stages.Add((parts[1].Trim(), System.Text.Json.JsonSerializer.Deserialize<List<ScenarioHarness.Outcome>>(await File.ReadAllTextAsync(f, ct), Json)!));
             }
-            stages.Add(("current code (round 4: + whichllm source)", outcomes));
+            stages.Add(("shipped defaults, GPU + RAM reference (as rounds 5-6)", splitOutcomes));
+            stages.Add(("shipped defaults, GPU-only reference (as rounds 1-4)", outcomes));
             var fixesFile = Path.Combine(dir, "scenario-fixes.md");
             var fixes = File.Exists(fixesFile) ? await File.ReadAllTextAsync(fixesFile, ct) : "None yet.";
             await File.WriteAllTextAsync(Path.GetFullPath(report, FakeHttp.Repo()), ScenarioHarness.Report(stages, fixes, h.Book, h.OverruledClaims(weights), MeasurementSet.Rows), ct);

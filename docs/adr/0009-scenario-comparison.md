@@ -27,8 +27,12 @@ installing other runtimes outside the pipeline, so the harness applies their app
 - Fixes are **general rules** with a regression test in `ScenarioFixTests` and an explanation in
   `docs/evaluation/scenario-fixes.md`: no per-scenario special case, no model name in code (only documented mapping
   overrides). The loop runs until no outlier is left or each remaining one has a concrete reason (reference data gap,
-  the reference's own simplification, a model only LocalAI knows); after five rounds unexplained ones go to the
-  operator instead of further tuning.
+  the reference's own simplification, a model only LocalAI knows). **Stop rule** (operator, 25.12.2026, replaces
+  "after five rounds"): the loop stops as soon as one round brings no improvement - gross outliers not lower and no
+  quality metric (top-3/top-5 hits, overlap@5, speed checks) better. Applied after round 6 ("stopped: no improvement
+  in round 6"); the shipped defaults were then set once by principle and judged like-for-like against round 4.
+- A change of the **reference itself** (round 5 widened its fit rule to GPU + RAM) makes a column incomparable; the
+  final report shows the shipped defaults against both the old and the new reference and judges against the old one.
 - `ScenarioTests` fails when the outlier count rises above the accepted number; `LAP_SCENARIO_REPORT` writes
   `docs/evaluation/scenario-report.md` with one column per stored stage (`scenario-stages.txt`).
 

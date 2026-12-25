@@ -43,7 +43,8 @@ models that spill into RAM; neither proposes a fallback.
    without the speed factor (3 points, `CloseCallQualityGap`), fully on the GPU against a RAM spill, full context
    against a reduced context or KV cache, footprint (1.5x, `CloseCallSizeRatio`) - the plan carries up to
    `MaxVariants` (default 3) labelled choices from the Pareto front: `fastest`, `most_accurate`, `smallest`,
-   `balanced`, each with score, quality, tok/s, size, placement, load settings and coded trade-offs against the
+   `balanced` - a variant must be better than the recommendation on at least one axis (round 6: a choice that is only
+   slower, weaker or larger is none) - each with score, quality, tok/s, size, placement, load settings and coded trade-offs against the
    recommendation, which stays marked; the plan note `close_call` says the decision was close. A clear decision (no
    candidate within the margin, or none that differs clearly) returns no variants. Choosing a variant is an ordinary
    apply with its name as the main model. The scenario report counts the close calls.
@@ -56,3 +57,15 @@ models that spill into RAM; neither proposes a fallback.
   `close_call` to the operator (aipc: the use-cases page and the Autopilot suggestion offer the variants).
 - Every threshold is a Weights setting; the scenario harness reruns after the change (new round in
   docs/evaluation/scenario-report.md).
+
+## Shipped defaults (after the scenario rounds 5 and 6)
+
+Rounds 5 and 6 of the scenario comparison regressed (19 and 24 gross outliers, 167 and 159 close calls; details in
+docs/evaluation/scenario-fixes.md) and the loop stopped by the operator's rule. The defaults were then set once by
+principle: a main model spills into RAM only when no model fully on the GPU is within `SwitchMargin` of it (the spill
+must buy a clear quality gain; `RamSpillPenalty` 0); a close call needs a score gap below `CloseCallMargin` 3 and a
+material gain - `CloseCallSpeedRatio` 1.5x faster while the recommendation is below `CloseCallComfortTokPerSec` 20, or
+`CloseCallQualityGap` 10 quality points; GPU vs RAM, context and size are described but do not make a close call
+alone. vLLM, transformers and SGLang entries without a quantization label are sized as BF16 and never spill (bug found
+in the review). Result like-for-like with round 4: 5 gross outliers (round 4: 7), top-3/top-5 123/133 (117/129), 16
+close calls of 180, 37 main models with a RAM part.

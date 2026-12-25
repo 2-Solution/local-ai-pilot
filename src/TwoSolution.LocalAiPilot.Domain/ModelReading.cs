@@ -8,6 +8,17 @@ namespace TwoSolution.LocalAiPilot.Domain;
 /// no benchmark source knows a model. Only numbers and ids are read from the texts.</summary>
 public static class ModelReading
 {
+    static readonly System.Text.RegularExpressions.Regex FullPrecisionName = new(@"(?:^|[-_:.])(?:vllm|transformers|sglang)(?:$|[-_:.])",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>True when the catalog entry's name marks a full-precision backend (gallery entries such as 'granite-4.2-8b:vllm').</summary>
+    public static bool FullPrecisionBackend(string? name) => FullPrecisionName.IsMatch(name ?? "");
+
+    /// <summary>True when the entry runs on vLLM (its config's backend, else its name): sized by gpu_memory_utilization,
+    /// GPU only (no RAM spill, no context or KV reduction).</summary>
+    public static bool Vllm(GalleryModel m, string? backend)
+        => (backend ?? "").Contains("vllm", StringComparison.OrdinalIgnoreCase) || (m.Name ?? "").Contains("vllm", StringComparison.OrdinalIgnoreCase);
+
     const RegexOptions I = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
     /// <summary>Abilities a model shows by name (first pattern) or description (second).</summary>
