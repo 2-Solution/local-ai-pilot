@@ -123,7 +123,7 @@ internal static class SourceReader
             if (m.BaseModel is { } bm && !bases.Any(b => string.Equals(b.Repository, bm, StringComparison.OrdinalIgnoreCase))) bases.Add(new BaseModelData(bm, ""));
             var a = m.Architecture;
             return new RepositoryData(m.Id, bases, m.ReleaseDate,
-                a is null ? null : new ArchitectureData(a.Layers, a.KvHeads, a.HeadDim, a.SlidingWindow, a.SlidingShare ?? 0));
+                a is null ? null : new ArchitectureData(a.Layers, a.KvHeads, a.HeadDim, a.SlidingWindow, a.SlidingShare ?? 0, a.Experts, a.ActiveExperts));
         }
         return null;
     }

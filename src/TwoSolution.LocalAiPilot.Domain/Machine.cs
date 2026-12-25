@@ -136,12 +136,14 @@ public static class Memory
     public static double? ActiveOrTotal(GalleryModel m)
     {
         var p = ModelReading.SizeParams(m.Name, m.Description);
-        return ModelReading.ActiveParams(m.Name, m.Description, p) ?? p;
+        return ModelReading.ActiveOf(m, p) ?? p;
     }
 
-    /// <summary>The context a model is loaded with: the config's, the catalog config's, the card's, else 32k.</summary>
+    /// <summary>The context a model is loaded with: the config's, the catalog config's, else 32k - or less when the card
+    /// says the model supports less. A card's larger maximum (128k, 1M) is no load setting: LocalAI loads the config's
+    /// context, so the memory need is never computed for the card's maximum (scenario comparison, ADR 0009).</summary>
     public static int ContextOf(GalleryModel m, ModelConfig? cfg)
-        => cfg?.ContextSize ?? m.ConfigContext ?? ModelReading.ContextLength(m) ?? DefaultContext;
+        => cfg?.ContextSize ?? m.ConfigContext ?? Math.Min(ModelReading.ContextLength(m) ?? DefaultContext, DefaultContext);
 
     /// <summary>The memory a model needs: a vLLM model its gpu_memory_utilization share of the GPU memory, any other the
     /// weights plus the KV cache of its context plus the overhead; null when nothing tells.</summary>

@@ -35,10 +35,13 @@ public static class Quantization
 
     static Regex R(string p) => new(@"(?:^|[-_.\s/])(?:" + p + @")(?:[-_.\s]|$)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    static readonly Regex NotWeights = new(@"(?:^|/)(?:mmproj|mtp-|draft)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     /// <summary>The quantization a name or one of its file names shows, or null.</summary>
     public static QuantInfo? Detect(string? name, IEnumerable<string>? files = null)
     {
-        foreach (var s in new[] { name ?? "" }.Concat(files ?? []))
+        // a vision projector (mmproj-F16) or a speculative draft says nothing about the weights' quantization
+        foreach (var s in new[] { name ?? "" }.Concat((files ?? []).Where(f => !NotWeights.IsMatch(f))))
             foreach (var (p, info) in Table)
                 if (p.IsMatch(s)) return info;
         return null;

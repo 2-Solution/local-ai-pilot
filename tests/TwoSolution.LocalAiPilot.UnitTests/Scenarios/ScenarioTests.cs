@@ -7,8 +7,9 @@ namespace TwoSolution.LocalAiPilot.Tests;
 /// LAP_SCENARIO_REPORT set, the run writes the report (before = the baseline file, after = this run).</summary>
 public sealed class ScenarioTests
 {
-    /// <summary>The gross outliers this run may have (the report explains each one that is accepted).</summary>
-    const int AcceptedOutliers = int.MaxValue;
+    /// <summary>The gross outliers this run may have: 88 before the fixes, 10 after; docs/evaluation/scenario-fixes.md
+    /// explains each accepted one. A change that adds an outlier fails here.</summary>
+    const int AcceptedOutliers = 10;
 
     [Fact]
     public async Task NoGrossOutlierAgainstTheLeaderboards()

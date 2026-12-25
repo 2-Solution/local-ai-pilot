@@ -60,7 +60,11 @@ public sealed record ArchitectureInfo(
     [property: JsonPropertyName("kvHeads")] int KvHeads,
     [property: JsonPropertyName("headDim")] int HeadDim,
     [property: JsonPropertyName("slidingWindow"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? SlidingWindow = null,
-    [property: JsonPropertyName("slidingShare"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? SlidingShare = null);
+    [property: JsonPropertyName("slidingShare"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? SlidingShare = null,
+    /// <summary>Routed experts of a mixture of experts; 0 = a dense model; absent = not known.</summary>
+    [property: JsonPropertyName("experts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? Experts = null,
+    /// <summary>Experts used per token.</summary>
+    [property: JsonPropertyName("activeExperts"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? ActiveExperts = null);
 
 /// <summary>A base model of a repository and how it derives (quantized, finetune, adapter, merge).</summary>
 public sealed record BaseModelRef(

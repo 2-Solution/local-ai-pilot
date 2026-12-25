@@ -186,8 +186,9 @@ public static class Scoring
     }
 
     /// <summary>The score of a model (step 7 + 8): quality = (bench x sqrt(coverage) x tier weight + size term) x
-    /// (1 - quant penalty), plus the estimate for the uncovered share (in full without a snapshot, at EstimateTrust
-    /// with one), plus own runs, minus penalties, times the soft speed factor below 8 tok/s. The recency bonus
+    /// (1 - quant penalty), plus the uncovered share (without a snapshot the estimate in full; with one the estimate
+    /// at EstimateTrust, or - once a benchmark measured the model - EstimateTrust x the measured level plus the rest of
+    /// the estimate), plus own runs, minus penalties, times the soft speed factor below 8 tok/s. The recency bonus
     /// counts only without a benchmark.</summary>
     /// <summary>The merged capability evidence of a model (gallery tags, config, description, name, capability sources,
     /// BFCL, the tool probe).</summary>
@@ -200,6 +201,14 @@ public static class Scoring
         return Capabilities.Merge(Capabilities.Of(m, ctx.W, probe, bfcl));
     }
 
+    /// <summary>The share of the used benchmark weight that measured the model itself (direct or vendor rows, not a
+    /// base model, a variant or the line).</summary>
+    public static double OwnShare(IReadOnlyList<(Evidence E, double Weight)> used)
+    {
+        var total = used.Sum(u => u.Weight);
+        return total <= 0 ? 0 : used.Where(u => u.E.Tier is EvidenceTier.Direct or EvidenceTier.Vendor).Sum(u => u.Weight) / total;
+    }
+
     public static ScoreCard Score(string name, GalleryModel m, double estimate, ScoringContext ctx, double penalty = 0,
                                   double? tokS = null, double? totalParamsB = null, IReadOnlyDictionary<string, CapabilityEvidence>? caps = null)
     {
@@ -208,7 +217,7 @@ public static class Scoring
         (string, CapabilityEvidence, double, double)? conflict = null;
         var evidence = new List<Evidence>();
         var profileWeights = new Dictionary<string, double>();
-        double coverage = 0, tierW = 0, bench = 0;
+        double coverage = 0, tierW = 0, bench = 0, ownShare = 0;
         if (ctx.Book is { IsEmpty: false } book)
         {
             var id = ModelIdentity.Of(name, m);
@@ -217,6 +226,7 @@ public static class Scoring
             Evidence? Find(string b) => cache.TryGetValue(b, out var e) ? e : cache[b] = book.Lookup(b, id, gens);
             var ps = ForUseCases(ctx.UseCases, Find, ctx.W);
             coverage = ps.Coverage; tierW = ps.TierWeight; bench = ps.Value;
+            ownShare = OwnShare(ps.Used);
             evidence.AddRange(ps.Used.Select(u => u.E));
             foreach (var (e, pw) in ps.Used) profileWeights[e.Benchmark] = profileWeights.GetValueOrDefault(e.Benchmark) + pw;
             // the LocalAI gallery's classification against the use case's own benchmarks
@@ -245,7 +255,14 @@ public static class Scoring
             benchPart = R2((bench * Math.Sqrt(coverage) * tierW + sizeTerm) * (1 - qp));
         }
         var trust = ctx.BenchmarkMode ? w.EstimateTrust : 1.0;
-        var estPart = R2(estimate * trust * (1 - Math.Sqrt(coverage) * tierW));
+        // the uncovered share: without a benchmark the heuristic at EstimateTrust; with one, the model's own measured
+        // level carries over at EstimateTrust and the heuristic fills the rest - an unmeasured benchmark is unknown, not
+        // bad (scenario comparison, ADR 0009: well measured older models beat newer, better ones with fewer rows)
+        // only the model's own rows carry over: a fine-tune's inherited base values do not (fine-tunes beat measured
+        // models otherwise)
+        var carry = trust * ownShare;
+        var fill = coverage > 0 ? carry * bench + (1 - carry) * estimate * trust : estimate * trust;
+        var estPart = R2(fill * (1 - Math.Sqrt(coverage) * tierW));
         var recency = coverage > 0 ? 0 : Recency(m.ReleaseDate, ctx.Today, w);
         var speed = Memory.SpeedFactor(tokS, ctx.W.Ranking.SoftSpeedTokPerSec);
         var bonus = curatedOnly is not null && coverage > 0 ? w.CuratedCapabilityBonus : 0;

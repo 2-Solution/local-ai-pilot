@@ -47,16 +47,24 @@ public static class Capabilities
         return d;
     }
 
+    /// <summary>Tags of desktop/browser agents: for them the generic "agent" tag means tool use, not programming
+    /// (scenario comparison, ADR 0009: a computer-use fine-tune was proposed as the coding model).</summary>
+    public static readonly IReadOnlySet<string> UiAgentTags = new HashSet<string> { "computer-use", "gui-agent", "browser-use", "gui" };
+    static readonly IReadOnlySet<string> GenericAgentTags = new HashSet<string> { "agent", "agentic" };
+
     /// <summary>All evidence for a model: gallery tags (curated), config facts (curated), description (vendor), name
     /// (heuristic), external capability sources (their origin), BFCL (independent, tools), the tool probe (own).</summary>
     public static IReadOnlyList<CapabilityEvidence> Of(GalleryModel m, Weights w, string? toolProbe = null, Evidence? bfcl = null)
     {
         var outp = new List<CapabilityEvidence>();
         var link = m.Repositories?.FirstOrDefault();
-        foreach (var tag in m.Tags.Select(t => t.ToLowerInvariant()).Distinct())
+        var tags = m.Tags.Select(t => t.ToLowerInvariant()).Distinct().ToList();
+        var uiAgent = tags.Any(UiAgentTags.Contains);
+        foreach (var tag in tags)
             if (w.Tags.TryGetValue(tag, out var abilities))
                 foreach (var a in abilities.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                    outp.Add(new CapabilityEvidence(a, CapabilityValue.Has, SourceOrigin.Curated, "tag:" + tag, link));
+                    if (!(uiAgent && a == "code" && GenericAgentTags.Contains(tag)))
+                        outp.Add(new CapabilityEvidence(a, CapabilityValue.Has, SourceOrigin.Curated, "tag:" + tag, link));
         if ((ModelReading.ContextLength(m) ?? m.ConfigContext) is { } ctx)
             outp.Add(new CapabilityEvidence("long", ctx >= LongContext ? CapabilityValue.Has : CapabilityValue.Absent, SourceOrigin.Curated, "config:context_size", link));
         var desc = m.Description ?? "";

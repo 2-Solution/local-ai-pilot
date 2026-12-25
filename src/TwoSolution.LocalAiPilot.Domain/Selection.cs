@@ -126,6 +126,9 @@ public static class Selection
             var cfg = configs is not null && configs.TryGetValue(name, out var c) ? c : null;
             var (size, ok) = Memory.Fit(m, t, cfg);
             if (!ok) continue;
+            // a download whose size nothing tells cannot be shown to fit: never proposed (the scenario comparison found
+            // trillion-parameter models proposed for 8 GB GPUs); an installed one is on disk, the runtime knows it
+            if (size is null && !m.Installed && variants.Count == 0) continue;
             if (ModelReading.UnfitReason(m) != "" || Lineage.IsMerge(m.Lineage)) continue;   // positively unfit: a hard filter
             var ctxLen = ModelReading.ContextLength(m) ?? m.ConfigContext;
             if (ctxLen is { } cl && cl < MainMinContext) continue;
@@ -134,7 +137,7 @@ public static class Selection
             var assumed = trusted.Contains(name) && ModelReading.AbilitiesUnknown(m);
             if (assumed) share = 1.0;                                     // the model that runs: unknown is not unfit
             var p = ModelReading.SizeParams(gname) ?? 0;
-            var act = ModelReading.ActiveParams(gname, m.Description, p > 0 ? p : null);
+            var act = ModelReading.ActiveOf(m, p > 0 ? p : null, gname);
             var moe = act is not null || ModelReading.LooksLikeMoe(m);
             double? activeB = act ?? (moe || p == 0 ? null : p);
             var pl = Memory.Place(size, t);
@@ -197,7 +200,7 @@ public static class Selection
             var desc = m.Description ?? "";
             var p = ModelReading.SizeParams(name, desc);
             if (p is null || p < FallbackMinParams || (mainParams > 0 && p <= mainParams)) continue;
-            var act = ModelReading.ActiveParams(name, desc, p);
+            var act = ModelReading.ActiveOf(m, p, name);
             var moe = act is not null || ModelReading.LooksLikeMoe(m) || Moe.IsMatch(desc);
             if (act is null && moe) continue;                        // a MoE that does not say how many are active
             var activeB = act ?? p.Value;                            // dense: every parameter is active
@@ -231,9 +234,10 @@ public static class Selection
                 ActiveB = activeB, Placement = pl, TokS = speed, SpeedConfidence = conf, Context = ctxLen, ToolProbe = probe,
                 ReleaseDate = m.ReleaseDate, FitBand = Domain.FitBand.Of(need.Value, budget),
             };
-            // measured on both sides: the fallback must be the stronger model and not dominated by the main model
-            if (mainCandidate is not null && !mainCandidate.Score.EstimateOnly && !cand.Score.EstimateOnly
-                && (cand.Strength <= mainCandidate.Strength || Dominates(mainCandidate, cand))) continue;
+            // never dominated by the main model (stronger, faster and smaller: the fallback would add nothing); measured on
+            // both sides it must also be the stronger model (scenario comparison, ADR 0009)
+            if (mainCandidate is not null && (Dominates(mainCandidate, cand)
+                || (!mainCandidate.Score.EstimateOnly && !cand.Score.EstimateOnly && cand.Strength <= mainCandidate.Strength))) continue;
             cands.Add(cand);
         }
         var sorted = Pareto(cands).OrderByDescending(x => x.Strength).ThenBy(x => x.ActiveB).ThenByDescending(x => x.Installed)
@@ -263,7 +267,7 @@ public static class Selection
                     ?? i.Gallery.FirstOrDefault(x => ModelReading.SameModel(x.Name, name));
             if (m is null) continue;
             var p = ModelReading.SizeParams(m.Name, m.Description);
-            var act = ModelReading.ActiveParams(m.Name, m.Description, p);
+            var act = ModelReading.ActiveOf(m, p);
             var moe = act is not null || ModelReading.LooksLikeMoe(m);
             var cfg = i.Configs is not null && i.Configs.TryGetValue(name, out var c) ? c : null;
             var est = Memory.TokensPerSecond(act ?? (moe ? null : p), Memory.Place(Memory.Footprint(m, cfg, i.Tier), i.Tier), i.Tier, moe, Quantization.Of(m).BytesPerParam);

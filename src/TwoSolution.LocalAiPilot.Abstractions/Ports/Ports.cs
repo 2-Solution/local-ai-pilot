@@ -71,7 +71,8 @@ public sealed record BenchmarkRowData(string SourceId, string Benchmark, string 
 
 public sealed record SourceData(SourceInfo Source, IReadOnlyList<BenchmarkRowData> Rows);
 
-public sealed record ArchitectureData(int Layers, int KvHeads, int HeadDim, int? SlidingWindow = null, double SlidingShare = 0);
+public sealed record ArchitectureData(int Layers, int KvHeads, int HeadDim, int? SlidingWindow = null, double SlidingShare = 0,
+                                     int? Experts = null, int? ActiveExperts = null);
 
 public sealed record BaseModelData(string Repository, string Relation);
 

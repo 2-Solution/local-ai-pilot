@@ -48,6 +48,10 @@ public static class ModelReading
     static readonly Regex Digits = new(@"[\d.]+", RegexOptions.CultureInvariant);
     static readonly Regex DescSize = new(@"(\d+(?:\.\d+)?)\s*GB\b(?=[^.\n]{0,40}?\b(?:to download|download|artifact|gguf|file|weights)\b)", I);
     static readonly Regex ActiveName = new(@"[-\s]A(\d+(?:\.\d+)?)B", I);
+    /// <summary>The share of a MoE's parameters every token reads besides the routed experts (attention, shared
+    /// experts, embeddings) - a deliberately high guess, so the speed is not overrated.</summary>
+    public const double MoeSharedShare = 0.1;
+    static readonly Regex TotalActiveDesc = new(@"\b\d+(?:\.\d+)?B-A(\d+(?:\.\d+)?)B\b", I);
     static readonly Regex ActiveDesc = new(@"(\d+(?:\.\d+)?)\s*B[- ]?(?:parameters?\s+)?(?:active|activated)\b", I);
     static readonly Regex CtxUnit = new(@"(\d+(?:\.\d+)?)\s*([kKmM])\b[^.\n]{0,20}?context", I);
     static readonly Regex CtxNum = new(@"(?:context(?: window| length)?(?: of)?\s*(\d{4,7})\b|(\d{5,7})\s*(?:tokens?\s*(?:of\s*)?)?context)", I);
@@ -115,10 +119,31 @@ public static class ModelReading
         }
         var a = ActiveDesc.Match(desc, start);
         if (!a.Success) a = ActiveDesc.Match(desc);
+        if (!a.Success) a = TotalActiveDesc.Match(desc);              // '26B-A4B' in the card
         return a.Success ? D(a.Groups[1].Value) : null;
     }
 
-    public static bool LooksLikeMoe(GalleryModel m) => TagSet(m).Contains("moe") || Moe.IsMatch(m.Description ?? "");
+    /// <summary>Active parameters of a catalog entry: name and card, else a repository of its lineage that names them
+    /// ('Qwen/Qwen3-30B-A3B' behind a fine-tune). Scenario comparison, ADR 0009: a MoE whose active share is unknown
+    /// has no speed estimate and slipped past the speed gate.</summary>
+    public static double? ActiveOf(GalleryModel m, double? total = null, string? name = null)
+    {
+        if (ActiveParams(name ?? m.Name, m.Description, total) is { } a) return a;
+        foreach (var repo in m.Lineage.Select(l => l.Repository).Concat(m.Repositories ?? []))
+        {
+            var r = ActiveName.Match(repo.Split('/')[^1]);
+            if (r.Success) return D(r.Groups[1].Value);
+        }
+        // the config's experts: attention and shared parts (about a tenth) plus the routed share of the rest
+        if (m.Architecture is { Experts: > 0 and var e, ActiveExperts: > 0 and var k } && (total ?? SizeParams(m.Name, m.Description)) is { } t)
+            return Math.Round(t * (MoeSharedShare + (1 - MoeSharedShare) * Math.Min(1.0, (double)k / e)), 1, MidpointRounding.ToEven);
+        return null;
+    }
+
+    /// <summary>A mixture of experts: the model config decides when known (a "moe" tag on a dense model is a catalog
+    /// slip, scenario comparison ADR 0009), else the tag or the card.</summary>
+    public static bool LooksLikeMoe(GalleryModel m)
+        => m.Architecture?.Experts is { } e ? e > 0 : TagSet(m).Contains("moe") || Moe.IsMatch(m.Description ?? "");
 
     public static IReadOnlySet<string> AbilityTags(IReadOnlySet<string> tags)
         => new HashSet<string>(AbilityPatterns.Where(p => p.Tags.Overlaps(tags)).Select(p => p.Ability));

@@ -164,20 +164,37 @@ public sealed class ScenarioHarness
         return 0.57;   // Q4_K_M, NVFP4, MXFP4, AWQ
     }
 
+    static readonly System.Text.RegularExpressions.Regex RefActive = new(@"(?:[-\s_]|^)A(\d+(?:\.\d+)?)B\b|(\d+(?:\.\d+)?)\s*B\s+active",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+    /// <summary>The reference's own reading of a MoE's active parameters (as the leaderboard-by-fit tools read model
+    /// names): '-A3B' in the name, a lineage repository or the card, or 'NB active' in the card; else dense.</summary>
+    static double? ActiveOf(GalleryModel m, double total)
+    {
+        foreach (var s in new[] { m.Name }.Concat(m.Lineage.Select(l => l.Repository.Split('/')[^1])).Concat(m.Repositories ?? []).Append(m.Description ?? ""))
+            if (RefActive.Match(s) is { Success: true } x)
+            {
+                var v = double.Parse(x.Groups[1].Success ? x.Groups[1].Value : x.Groups[2].Value, CultureInfo.InvariantCulture);
+                if (v > 0 && v < total) return v;
+            }
+        return null;
+    }
+
     /// <summary>The reference's own, simple fit rule (as leaderboard-by-fit tools do): weights x 1.15 within 90 % of the
     /// GPU memory (or 75 % of the RAM without a GPU), and at least 5 tok/s from the memory bandwidth.</summary>
-    public static bool Fits(GalleryModel m, Profile p)
+    public static bool Fits(GalleryModel m, Profile p) => FitMargin(m, p) is >= 1;
+
+    /// <summary>How clearly the reference's fit rule holds: min(budget / need, tok/s / 5); null when the size is unknown.</summary>
+    public static double? FitMargin(GalleryModel m, Profile p)
     {
         var total = ModelReading.SizeParams(m.Name, m.Description);
-        if (total is null || ModelReading.SpeechOnly(m.Name, m.Description)) return false;
-        var active = ModelReading.ActiveParams(m.Name, m.Description, total) ?? total.Value;
+        if (total is null) return null;
+        var active = ActiveOf(m, total.Value) ?? total.Value;
         var bpp = BytesPerParam(m.Name);
-        var need = total.Value * bpp * 1.15;
         var onGpu = p.Gpus.Count > 0;
         var budget = onGpu ? p.Gpus.Sum(g => g.VramGb) * 0.9 : p.RamGb * 0.75;
-        if (need > budget) return false;
         var bw = onGpu ? p.Gpus.Min(g => g.BwGbs) : p.RamBwGbs;
-        return bw * 0.7 / (active * bpp) >= 5;
+        return Math.Min(budget / (total.Value * bpp * 1.15), bw * 0.7 / (active * bpp) / 5);
     }
 
     // --- one scenario --------------------------------------------------------------------------------------------------
@@ -225,8 +242,8 @@ public sealed class ScenarioHarness
         // gross outliers (ADR 0009)
         string? outlier = null;
         if (main is null && scored.Count > 0) outlier = "no main model although the reference has fitting models";
-        else if (mainModel is not null && !main!.Installed && !Fits(mainModel, p))
-            outlier = $"main {main.Name} is not known to fit this machine ({(ModelReading.SizeParams(mainModel.Name, mainModel.Description) is { } pb ? $"{pb}B parameters" : "size unknown")})";
+        else if (mainModel is not null && !main!.Installed && FitMargin(mainModel, p) is not >= 0.8)
+            outlier = $"main {main.Name} is not known to fit this machine ({(ModelReading.SizeParams(mainModel.Name, mainModel.Description) is { } pb ? $"{pb}B parameters, clearly too large or too slow by the reference's rule" : "size unknown")})";
         else if (main is not null && mainRef is { } r && scored.Count > 0 && mainRank > 10 && r < scored[0].Score - 30)
             outlier = $"main {main.Name} is #{mainRank} in the reference ({r:0} vs top {scored[0].Score:0})";
         else if (main is not null && mainRef is null && scored.Count >= 3 && !ourTop.Intersect(scored.Take(10).Select(x => x.Key)).Any())
@@ -266,7 +283,7 @@ public sealed class ScenarioHarness
         sb.AppendLine();
         sb.AppendLine("**Reference.** For each use case the leaderboards that measure it (`tests/Scenarios/scenarios.json`), raw values, the exact model only (any of its names, quantization and instruct suffixes ignored), as a percentile among all models of that leaderboard, averaged. Only catalog models that fit the machine by a simple rule of its own (weights × 1.15 within 90 % of the GPU memory or 75 % of the RAM, ≥ 5 tok/s from the bandwidth) count. Legal and medical have no usable leaderboard: their reference is the general one. Not run: whichllm and llmfit (Python/Rust tools that would have to be installed and run outside the pipeline) and localmodel.run (no downloadable data); the reference applies their approach (leaderboard by fit) instead.");
         sb.AppendLine();
-        sb.AppendLine("**Gross outlier** (any of): no main model although fitting reference models exist; the main model is not known to fit the machine by the reference's fit rule (size unknown or too large); our main model is beyond #10 of the reference *and* more than 30 points below the reference's best; our main model has no leaderboard value while ≥ 3 fitting models have one and none of our top 5 is in the reference top 10; the fallback is slower than 5 tok/s, not larger than the main model, dominated by it, or rated more than 30 points below it.");
+        sb.AppendLine("**Gross outlier** (any of): no main model although fitting reference models exist; the main model is not known to fit the machine (size unknown, or more than 25 % over the reference's memory or speed rule); our main model is beyond #10 of the reference *and* more than 30 points below the reference's best; our main model has no leaderboard value while ≥ 3 fitting models have one and none of our top 5 is in the reference top 10; the fallback is slower than 5 tok/s, not larger than the main model, dominated by it, or rated more than 30 points below it.");
         sb.AppendLine();
         sb.AppendLine("| | before | after |");
         sb.AppendLine("|---|---|---|");

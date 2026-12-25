@@ -22,8 +22,10 @@ public sealed record GalleryModel(string Name, string Description, IReadOnlyList
 }
 
 /// <summary>What config.json says about the attention (for the KV cache): layers, KV heads, head size, the sliding
-/// window and the share of layers that use it.</summary>
-public sealed record ModelArchitecture(int Layers, int KvHeads, int HeadDim, int? SlidingWindow = null, double SlidingShare = 0);
+/// window and the share of layers that use it; the routed experts (0 = dense, null = not known) and the experts used per
+/// token.</summary>
+public sealed record ModelArchitecture(int Layers, int KvHeads, int HeadDim, int? SlidingWindow = null, double SlidingShare = 0,
+                                       int? Experts = null, int? ActiveExperts = null);
 
 /// <summary>The use cases the admin picks (ADR 0002): id and the abilities each needs from a model.</summary>
 public static class UseCaseCatalog

@@ -193,6 +193,22 @@ components:
           - number
           - string
           format: double
+        experts:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          description: Routed experts of a mixture of experts; 0 = a dense model; absent = not known.
+          format: int32
+        activeExperts:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          description: Experts used per token.
+          format: int32
     BaseModelRef:
       required:
       - id

@@ -259,11 +259,28 @@ internal sealed class HuggingFaceConnector(ConnectorContext ctx, string? baseUrl
         if (layers is not > 0 || kv is not > 0 || hd is not > 0) return null;
         var window = I(c["sliding_window"]);
         double share = 0;
-        if (c["layer_types"] is JsonArray lt && lt.Count > 0)
-            share = (double)lt.Count(x => x is JsonValue v && v.TryGetValue<string>(out var s) && s == "sliding_attention") / lt.Count;
-        else if (window is > 0 && c["use_sliding_window"] is JsonValue u && u.TryGetValue<bool>(out var use) && use) share = 1;
-        return new ArchitectureInfo(layers.Value, kv.Value, hd.Value, window is > 0 ? window : null, share);
+        var types = (c["layer_types"] ?? c["layers_block_type"]) is JsonArray lt && lt.Count > 0
+            ? lt.Select(x => x is JsonValue v && v.TryGetValue<string>(out var s) ? s : "").ToList()
+            : null;
+        if (types is not null)
+        {
+            // hybrid models (Qwen3.5+, Nemotron-H, Jamba, LFM2): linear-attention, Mamba and conv layers keep a small
+            // fixed state, no KV cache; only the attention layers grow with the context (scenario comparison, ADR 0009)
+            var attention = types.Where(HoldsKv).ToList();
+            if (attention.Count > 0) layers = attention.Count;
+            share = attention.Count == 0 ? 0 : (double)attention.Count(t => t == "sliding_attention") / attention.Count;
+        }
+        else if (I(c["full_attention_interval"]) is > 1 and var every) layers = Math.Max(1, layers.Value / every);
+        if (types is null && window is > 0 && c["use_sliding_window"] is JsonValue u && u.TryGetValue<bool>(out var use) && use) share = 1;
+        var experts = I(c["num_local_experts"]) ?? I(c["num_experts"]) ?? I(c["n_routed_experts"]) ?? 0;
+        var perToken = I(c["num_experts_per_tok"]) ?? I(c["num_experts_per_token"]) ?? I(c["moe_top_k"]);
+        return new ArchitectureInfo(layers.Value, kv.Value, hd.Value, window is > 0 ? window : null, share,
+                                    experts, experts > 0 ? perToken : null);
     }
+
+    /// <summary>Whether a layer type keeps a KV cache: attention does; linear attention, Mamba and conv layers do not.</summary>
+    internal static bool HoldsKv(string type)
+        => type.Contains("attention", StringComparison.OrdinalIgnoreCase) && !type.Contains("linear", StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>whichllm's name table (MIT, bundled: aa_names.json maps leaderboard names to Hugging Face repositories);
