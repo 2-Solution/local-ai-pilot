@@ -86,6 +86,9 @@ public sealed class Startup(IConfiguration configuration)
         if (Directory.Exists(spec))
             app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(spec), RequestPath = "/spec", ServeUnknownFileTypes = false,
                 ContentTypeProvider = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider { Mappings = { [".yaml"] = "application/yaml" } } });
+        var assets = Path.Combine(AppContext.BaseDirectory, "assets");
+        if (swagger && Directory.Exists(assets))
+            app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(assets), RequestPath = "/assets", ServeUnknownFileTypes = false });
         app.UseRouting();
         if (swagger) OpenApiSetup.UseSwaggerUi(app);
         app.UseEndpoints(e =>

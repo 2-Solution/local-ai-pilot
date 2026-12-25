@@ -181,5 +181,7 @@ public sealed class ApiTests : IDisposable
         v1.ShouldContain("/api/v1/proposal");
         (await c.GetStringAsync("/openapi/source-protocol.json", Ct)).ShouldContain("/sources/{id}/manifest");
         (await c.GetAsync("/spec/schemas/manifest.schema.json", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await c.GetStringAsync("/swagger/index.html", Ct)).ShouldContain("/assets/local-ai-pilot-icon.svg");
+        (await c.GetAsync("/assets/local-ai-pilot-icon.svg", Ct)).Content.Headers.ContentType!.MediaType.ShouldBe("image/svg+xml");
     }
 }

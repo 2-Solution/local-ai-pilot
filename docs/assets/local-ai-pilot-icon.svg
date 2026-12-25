@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="LocalAiPilot">
+  <title>LocalAiPilot</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0E3A57"/>
+      <stop offset="1" stop-color="#071C2B"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4FA3DC"/>
+      <stop offset="1" stop-color="#1C76AD"/>
+    </linearGradient>
+    <linearGradient id="needle" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0" stop-color="#FF7A3D"/>
+      <stop offset="1" stop-color="#FF3B00"/>
+    </linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="4" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#bg)"/>
+  <!-- compass ring with ticks -->
+  <circle cx="128" cy="128" r="92" fill="none" stroke="url(#ring)" stroke-width="7"/>
+  <g stroke="#4FA3DC" stroke-width="5" stroke-linecap="round">
+    <line x1="128" y1="44" x2="128" y2="58"/><line x1="128" y1="198" x2="128" y2="212"/>
+    <line x1="44" y1="128" x2="58" y2="128"/><line x1="198" y1="128" x2="212" y2="128"/>
+  </g>
+  <g stroke="#4FA3DC" stroke-opacity=".55" stroke-width="3" stroke-linecap="round">
+    <line x1="69" y1="69" x2="76" y2="76"/><line x1="187" y1="69" x2="180" y2="76"/>
+    <line x1="69" y1="187" x2="76" y2="180"/><line x1="187" y1="187" x2="180" y2="180"/>
+  </g>
+  <!-- AI chip in the centre -->
+  <g stroke="#9CCBEA" stroke-width="4" stroke-linecap="round">
+    <line x1="112" y1="92" x2="112" y2="102"/><line x1="128" y1="92" x2="128" y2="102"/><line x1="144" y1="92" x2="144" y2="102"/>
+    <line x1="112" y1="154" x2="112" y2="164"/><line x1="128" y1="154" x2="128" y2="164"/><line x1="144" y1="154" x2="144" y2="164"/>
+    <line x1="92" y1="112" x2="102" y2="112"/><line x1="92" y1="128" x2="102" y2="128"/><line x1="92" y1="144" x2="102" y2="144"/>
+    <line x1="154" y1="112" x2="164" y2="112"/><line x1="154" y1="128" x2="164" y2="128"/><line x1="154" y1="144" x2="164" y2="144"/>
+  </g>
+  <rect x="102" y="102" width="52" height="52" rx="10" fill="#0B2E45" stroke="#9CCBEA" stroke-width="4"/>
+  <!-- pilot needle: points the way, crosses the chip -->
+  <g filter="url(#glow)">
+    <path d="M128 128 L190 66 L141 141 Z" fill="url(#needle)"/>
+    <path d="M128 128 L66 190 L115 115 Z" fill="#4FA3DC" fill-opacity=".9"/>
+  </g>
+  <circle cx="128" cy="128" r="9" fill="#FFFFFF"/>
+  <circle cx="128" cy="128" r="4" fill="#FF3B00"/>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 638 166" role="img" aria-label="2Solution GmbH">
+ <title>2Solution GmbH</title>
+ <g fill="none" stroke-width="18" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M18,36.0 A23.0,23.0 0 0 1 64,36.0 L64,69.2 Q64,83.0 41.0,86.45 Q18,89.9 18,106.0 L18,153.0 L64,153.0" stroke="#FF5A26"/>
+  <path d="M137,33.7 A23.0,23.0 0 0 0 91,36.0 L91,70.35 Q91,80.7 114.0,83.0 Q137,85.3 137,95.65 L137,130.0 A23.0,23.0 0 0 1 91,132.3" stroke="#4FA3DC"/>
+  <path d="M164,36.0 A23.0,23.0 0 0 1 210,36.0 L210,130.0 A23.0,23.0 0 0 1 164,130.0 Z" stroke="#4FA3DC"/>
+  <path d="M237,13.0 L237,153.0 L283,153.0" stroke="#4FA3DC"/>
+  <path d="M310,13.0 L310,130.0 A23.0,23.0 0 0 0 356,130.0 L356,13.0" stroke="#4FA3DC"/>
+  <path d="M379,13.0 L433,13.0 M406.0,13.0 L406.0,153.0" stroke="#4FA3DC"/>
+  <path d="M465.0,13.0 L465.0,153.0" stroke="#4FA3DC"/>
+  <path d="M501,36.0 A23.0,23.0 0 0 1 547,36.0 L547,130.0 A23.0,23.0 0 0 1 501,130.0 Z" stroke="#4FA3DC"/>
+  <path d="M574,153.0 L574,36.0 A23.0,23.0 0 0 1 620,36.0 L620,153.0" stroke="#4FA3DC"/>
+ </g>
+</svg>

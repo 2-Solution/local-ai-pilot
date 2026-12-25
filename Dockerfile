@@ -4,6 +4,7 @@ WORKDIR /src
 COPY Directory.Build.props global.json LocalAiPilot.slnx ./
 COPY spec/ spec/
 COPY src/ src/
+COPY docs/assets/local-ai-pilot-icon.svg docs/assets/
 RUN dotnet publish src/TwoSolution.LocalAiPilot.Host/TwoSolution.LocalAiPilot.Host.csproj -c Release -o /app --no-self-contained
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0

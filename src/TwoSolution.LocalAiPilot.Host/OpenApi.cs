@@ -64,6 +64,11 @@ internal static class OpenApiSetup
         {
             o.RoutePrefix = "swagger";
             o.DocumentTitle = "LocalAiPilot";
+            // the project icon as favicon and in the top bar (served from /assets, see Startup)
+            o.HeadContent = """
+                <link rel="icon" type="image/svg+xml" href="/assets/local-ai-pilot-icon.svg">
+                <style>.swagger-ui .topbar-wrapper a { content: url(/assets/local-ai-pilot-icon.svg); height: 40px; max-width: 40px; }</style>
+                """;
             o.SwaggerEndpoint($"/openapi/{ServiceDoc}.json", "LocalAiPilot API v1");
             o.SwaggerEndpoint($"/openapi/{ProtocolDoc}.json", "Source Protocol v1");
         });

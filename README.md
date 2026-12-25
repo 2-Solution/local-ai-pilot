@@ -1,15 +1,22 @@
-# LocalAiPilot
+<p align="center"><img src="docs/assets/local-ai-pilot-icon.svg" width="128" alt="LocalAiPilot icon"></p>
+<h1 align="center">LocalAiPilot</h1>
+<p align="center"><b>Pilots your local AI.</b> The right local model for every machine and use case — explained, with sources, switched safely.</p>
+<p align="center">
+  <a href="https://github.com/2-Solution/local-ai-pilot/actions/workflows/ci.yml"><img src="https://github.com/2-Solution/local-ai-pilot/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/.NET-10_LTS-512BD4.svg" alt=".NET 10 LTS">
+  <a href="https://github.com/mudler/LocalAI"><img src="https://img.shields.io/badge/works_with-LocalAI-2ea44f.svg" alt="Works with LocalAI"></a>
+</p>
+<p align="center"><a href="https://www.2solution.de"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/2solution-logo-dark.svg"><img src="docs/assets/2solution-logo.svg" height="36" alt="2Solution GmbH"></picture></a><br><sub>A project by <a href="https://www.2solution.de">2Solution GmbH</a> · Works with LocalAI; not affiliated with the LocalAI project.</sub></p>
 
-**LocalAiPilot** — a project by [2Solution GmbH](https://2solution.de)
-
-Works with [LocalAI](https://github.com/mudler/LocalAI); not affiliated with the LocalAI project.
-
-LocalAiPilot tells you which local AI model to run for what you do, on the machine you have, and why. You pick your
-use cases (programming, legal, research, ...). LocalAiPilot reads what your inference system can install, checks what
-fits into your GPU and RAM and runs fast enough, weighs independent benchmarks, the LocalAI gallery's own
-classification, your own run statistics and your ratings, and proposes a **main model** and a large **fallback model**.
-Every value in a proposal names its source, a link, a date and how much it was trusted. When you agree, it switches the
-models safely: download first, load, then switch, and back to the old setup if anything fails.
+LocalAiPilot is **LocalAI optimization** as a service: it finds the **best local LLM for your hardware** and for what
+you do, explains why, and switches to it safely. You pick your use cases (programming, legal, research, office,
+support, creative, data). LocalAiPilot reads what your self-hosted inference system can install (GGUF models for
+llama.cpp, vLLM, MLX, ...), checks what fits into your GPU and RAM — KV cache included — and runs fast enough, weighs
+independent benchmarks, the LocalAI gallery's own classification, your own run statistics and your ratings, and
+proposes a **main model** and a large **fallback model** (model selection and recommendation with sources). Every value
+in a proposal names its source, a link, a date and how much it was trusted. When you agree, it switches the models
+safely: download first, load, then switch, and back to the old setup if anything fails.
 
 It has an HTTP API (with Swagger UI) and no user interface of its own.
 
@@ -18,12 +25,15 @@ It has an HTTP API (with Swagger UI) and no user interface of its own.
 - [API](#api)
 - [Kinds of sources](#kinds-of-sources)
 - [Write your own source](#write-your-own-source)
+- [Works with LocalAI](#works-with-localai)
 - [Configuration](#configuration)
 - [Weighting](#weighting)
 - [Data sources and licenses](#data-sources-and-licenses)
 - [Used in the 2Solution AI Platform Center](#used-in-the-2solution-ai-platform-center)
 - [Development](#development)
 - [License](#license)
+
+<p align="center"><img src="docs/assets/how-it-works.svg" width="900" alt="How LocalAiPilot works: the catalog of the inference system, benchmark sources and LocalAI's own classification flow into LocalAiPilot; it checks memory and speed on this machine, scores the models per use case and proposes a main and a fallback model with sources; after approval it downloads, loads and switches them safely, with rollback."></p>
 
 ## How it works
 
@@ -217,6 +227,8 @@ comes from its **origin** (independent, community, vendor, curated, own) and an 
 | `measurement` | speeds measured on named hardware | `measurements` |
 | `capability` | has / absent / unknown per ability, with origin and evidence | `capabilities` |
 
+<p align="center"><img src="docs/assets/sources-and-compatibility.svg" width="900" alt="The sources LocalAiPilot combines, grouped by kind and origin (catalog, benchmarks, metadata, mappings, capabilities, own measurements), and LocalAI as the inference server it runs with."></p>
+
 Built-in sources (each can be switched off and pointed at another host):
 
 | Id | Kinds | Origin | Default host | Default |
@@ -294,6 +306,19 @@ than 200000000 bytes`. A failing source never stops the others: its error is sho
 
 The protocol: [`spec/source-protocol.openapi.yaml`](spec/source-protocol.openapi.yaml) and the JSON Schemas in
 [`spec/schemas`](spec/schemas) (also served at `/spec/...`).
+
+## Works with LocalAI
+
+<img src="docs/assets/localai-mark.svg" width="48" align="left" alt="LocalAI logo" style="margin-right:12px">
+
+LocalAiPilot uses [LocalAI](https://github.com/mudler/LocalAI) as its inference server: the gallery
+(`GET /models/available`) is the catalog, downloads run through `POST /models/apply` and `GET /models/jobs/{id}`, the
+installed models come from `GET /v1/models`, and the tool-call probe and warm-up use the OpenAI-compatible
+`POST /v1/chat/completions`. The provider is set with `Inference:Provider = "localai"` (the default); other inference
+systems can be plugged in by implementing `IInferenceSystem`.
+
+Not affiliated with the LocalAI project; LocalAI and its logo belong to their owners and are shown only to say what
+LocalAiPilot works with.
 
 ## Configuration
 
