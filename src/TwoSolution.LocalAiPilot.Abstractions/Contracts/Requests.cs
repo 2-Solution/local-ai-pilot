@@ -9,7 +9,7 @@ public sealed record ConstraintsRequest(string? Placement = null, double? GpuGb 
     /// <summary>A measured RAM bandwidth in GB/s: wins over everything (section Hardware, ADR 0016).</summary>
     public double? RamBwGbs { get; init; }
     /// <summary>The DIMMs' transfer rate (MT/s) and the populated memory channels: the computed RAM bandwidth.</summary>
-    public double? RamMtS { get; init; }
+    public double? RamMts { get; init; }
     public int? RamChannels { get; init; }
     /// <summary>The CPU's memory-controller limit in GB/s (e.g. the CCD/fabric limit on Ryzen/EPYC).</summary>
     public double? CpuMaxRamBwGbs { get; init; }
@@ -19,7 +19,7 @@ public sealed record ConstraintsRequest(string? Placement = null, double? GpuGb 
     /// less or no RAM (overrides Weights:Ranking:MinSpeedVsLessRamPercent).</summary>
     public double? MinSpeedVsLessRamPercent { get; init; }
 
-    public bool IsEmpty => Placement is null && GpuGb is null && RamGb is null && Gpus is null && RamBwGbs is null && RamMtS is null
+    public bool IsEmpty => Placement is null && GpuGb is null && RamGb is null && Gpus is null && RamBwGbs is null && RamMts is null
                            && RamChannels is null && CpuMaxRamBwGbs is null && MinSpeedVsLessRamPercent is null;
 }
 

@@ -36,9 +36,9 @@ public sealed class SpeedInputsTests
         RamBandwidth.Of(55, 6000, 2, 40).ShouldBe(new RamBandwidth(55, "measured"));
         RamBandwidth.Of(null, null, 2, 100).ShouldBe(new RamBandwidth(MachineTier.DefaultRamBw, "assumed"));
         // the request's DIMMs before the host's detection, the host's measurement before both
-        Constraints.Bandwidth(new ConstraintsRequest { RamMtS = 3200, RamChannels = 2 }, new MachineData([], 64, 0, null, 6000, 2)).Gbs
+        Constraints.Bandwidth(new ConstraintsRequest { RamMts = 3200, RamChannels = 2 }, new MachineData([], 64, 0, null, 6000, 2)).Gbs
             .ShouldBe(Math.Round(51.2 * RamBandwidth.DefaultReadEfficiency, 1));
-        Constraints.Bandwidth(new ConstraintsRequest { RamMtS = 3200, RamChannels = 2 }, new MachineData([], 64, 0, 70)).Source.ShouldBe("measured");
+        Constraints.Bandwidth(new ConstraintsRequest { RamMts = 3200, RamChannels = 2 }, new MachineData([], 64, 0, 70)).Source.ShouldBe("measured");
         Constraints.Invalid(new ConstraintsRequest { RamChannels = 0 })!.Value.Code.ShouldBe("hardware_invalid");
     }
 

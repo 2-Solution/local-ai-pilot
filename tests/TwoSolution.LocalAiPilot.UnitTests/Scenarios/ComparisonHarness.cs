@@ -169,7 +169,7 @@ public sealed class ComparisonHarness(ScenarioHarness h, JsonNode competitors)
         {
             var row = g.ToList();
             if (include is not null && !include(row)) continue;
-            sb.AppendLine($"| {g.Key} | " + string.Join(" | ", tools.Select(t => row.FirstOrDefault(p => p.Tool == t) is { } p
+            sb.AppendLine($"| {g.Key.Replace("|", " / ", StringComparison.Ordinal)} | " + string.Join(" | ", tools.Select(t => row.FirstOrDefault(p => p.Tool == t) is { } p
                 ? $"{p.Model ?? "(none)"} · {p.Why}{(p.Top3 ? " · top 3" : "")}{(p.Outlier is { } o ? " · **" + o + "**" : "")}" : "–")) + " |");
         }
         return sb.ToString();

@@ -90,7 +90,7 @@ close calls of 180, 37 main models with a RAM part.
 
 Every RAM/CPU speed estimate (`Memory.TokensPerSecond`, with `RamExpertShare` 0.43 and `RamLayerShare` 0.30 unchanged)
 uses the bandwidth actually achievable: a measured `RamBwGbs` wins over everything; else
-`min(RamMtS × 8 bytes × RamChannels, CpuMaxRamBwGbs) × RamReadEfficiency` (0.7 by default - a decode's streaming read
+`min(RamMts × 8 bytes × RamChannels, CpuMaxRamBwGbs) × RamReadEfficiency` (0.7 by default - a decode's streaming read
 reaches about 70 % of the DIMMs' peak; the CPU's limit covers memory controllers and fabric links such as the CCDs of
 Ryzen/EPYC); without DIMM data the default 180 GB/s, reported as assumed. Inputs: section `Hardware`, the host's
 detection (aipc reads `dmidecode -t memory` when allowed, else /sys or lscpu) and per request (`ram_bw_gbs`,

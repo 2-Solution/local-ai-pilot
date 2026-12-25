@@ -44,19 +44,19 @@ public sealed class ResourcesOptions
 }
 
 /// <summary>The machine facts the speed estimates need (section `Hardware`, ADR 0016): a measured `RamBwGbs` wins over
-/// everything; else the DIMMs' `RamMtS` and populated `RamChannels`, capped by the CPU's `CpuMaxRamBwGbs`, times
+/// everything; else the DIMMs' `RamMts` and populated `RamChannels`, capped by the CPU's `CpuMaxRamBwGbs`, times
 /// `RamReadEfficiency`; unknown: the default, reported as assumed. The host's detection fills what is left empty; a
 /// request may override each.</summary>
 public sealed class HardwareOptions
 {
     public double? RamBwGbs { get; set; }
-    public double? RamMtS { get; set; }
+    public double? RamMts { get; set; }
     public int? RamChannels { get; set; }
     public double? CpuMaxRamBwGbs { get; set; }
     public double RamReadEfficiency { get; set; } = RamBandwidth.DefaultReadEfficiency;
 
     public IReadOnlyList<string> Validate()
-        => Constraints.Invalid(new ConstraintsRequest { RamBwGbs = RamBwGbs, RamMtS = RamMtS, RamChannels = RamChannels, CpuMaxRamBwGbs = CpuMaxRamBwGbs,
+        => Constraints.Invalid(new ConstraintsRequest { RamBwGbs = RamBwGbs, RamMts = RamMts, RamChannels = RamChannels, CpuMaxRamBwGbs = CpuMaxRamBwGbs,
                                                         RamReadEfficiency = RamReadEfficiency }) is { } e ? [$"Hardware: {e.Message}"] : [];
 }
 

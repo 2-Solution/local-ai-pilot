@@ -62,7 +62,7 @@ public static class Constraints
         if (c.RamGb is { } r && !(r > 0 && double.IsFinite(r))) return ("limit_invalid", "ram_gb must be a positive number of GB (empty = all)");
         if (c.Gpus is { } l && l.Any(i => i < 0)) return ("limit_invalid", "gpus must list GPU indexes (0, 1, ...)");
         static bool Bad(double? v, double max) => v is { } x && !(x > 0 && x <= max);
-        if (Bad(c.RamBwGbs, 10000) || Bad(c.RamMtS, 20000) || Bad(c.CpuMaxRamBwGbs, 10000) || c.RamChannels is < 1 or > 24 || Bad(c.RamReadEfficiency, 1))
+        if (Bad(c.RamBwGbs, 10000) || Bad(c.RamMts, 20000) || Bad(c.CpuMaxRamBwGbs, 10000) || c.RamChannels is < 1 or > 24 || Bad(c.RamReadEfficiency, 1))
             return ("hardware_invalid", "ram_bw_gbs, ram_mts and cpu_max_ram_bw_gbs must be positive, ram_channels 1-24, the read efficiency in (0, 1]");
         if (c.MinSpeedVsLessRamPercent is { } pc && !(pc >= 0 && pc <= 100))
             return ("speed_floor_invalid", "min_speed_vs_less_ram_percent must be between 0 and 100");
@@ -73,7 +73,7 @@ public static class Constraints
     public static ConstraintsRequest Merge(ConstraintsRequest? req, ConstraintsRequest? def)
         => new(req?.Placement ?? def?.Placement, req?.GpuGb ?? def?.GpuGb, req?.RamGb ?? def?.RamGb, req?.Gpus ?? def?.Gpus)
         {
-            RamBwGbs = req?.RamBwGbs ?? def?.RamBwGbs, RamMtS = req?.RamMtS ?? def?.RamMtS, RamChannels = req?.RamChannels ?? def?.RamChannels,
+            RamBwGbs = req?.RamBwGbs ?? def?.RamBwGbs, RamMts = req?.RamMts ?? def?.RamMts, RamChannels = req?.RamChannels ?? def?.RamChannels,
             CpuMaxRamBwGbs = req?.CpuMaxRamBwGbs ?? def?.CpuMaxRamBwGbs, RamReadEfficiency = req?.RamReadEfficiency ?? def?.RamReadEfficiency,
             MinSpeedVsLessRamPercent = req?.MinSpeedVsLessRamPercent ?? def?.MinSpeedVsLessRamPercent,
         };
@@ -81,7 +81,7 @@ public static class Constraints
     /// <summary>The RAM bandwidth: a measured value (request, configuration, host) wins; else computed from the DIMMs and the
     /// CPU (request and configuration before the host's detection); else assumed.</summary>
     public static RamBandwidth Bandwidth(ConstraintsRequest c, MachineData? host)
-        => RamBandwidth.Of(c.RamBwGbs ?? host?.RamBwGbs, c.RamMtS ?? host?.RamMtS, c.RamChannels ?? host?.RamChannels,
+        => RamBandwidth.Of(c.RamBwGbs ?? host?.RamBwGbs, c.RamMts ?? host?.RamMts, c.RamChannels ?? host?.RamChannels,
                            c.CpuMaxRamBwGbs ?? host?.CpuMaxRamBwGbs, c.RamReadEfficiency ?? RamBandwidth.DefaultReadEfficiency);
 
     public static PlacementMode Mode(string? p) => p?.Trim().ToLowerInvariant() switch

@@ -44,3 +44,13 @@ installing other runtimes outside the pipeline, so the harness applies their app
 - The recorded data ages; re-recording it is a deliberate change with a new report.
 - The reference is itself simplified (no KV cache, names only); an outlier can be the reference's error, which the
   report then says.
+
+## Comparison with other tools (25.12.2026)
+
+`tests/Comparison` records whichllm 0.6.11 and llmfit 1.1.27 on the scenario profiles (general and coding); the
+`ComparisonTests` (only with `LAP_COMPETITORS` set) judge LocalAiPilot, both tools and two baselines ("largest that
+fits", "leaderboard top that fits") by one reference over a shared pool: top-3 hit rate, rank percentile, fit
+correctness, speed claim against the reference's bandwidth rule, gross outliers, explainability, and
+leave-one-source-out. The public repository carries only the subset where LocalAiPilot is best or tied
+(`docs/evaluation/comparison-report.md`); the full report and the recordings stay private with the 2Solution AI
+Platform Center (they name other tools' weak spots and serve LocalAiPilot's own improvement).

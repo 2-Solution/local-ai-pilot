@@ -39,20 +39,22 @@ public sealed class ComparisonTests
         full.AppendLine("LocalAiPilot without one leaderboard source, every tool judged only by that source's leaderboards; the "
                         + "\"leaderboard top\" baseline picks by the other sources.").AppendLine();
         foreach (var (s, ps) in held)
-            full.AppendLine($"### without {s}").AppendLine().Append(ComparisonHarness.Summary(ps)).AppendLine();
+            full.AppendLine($"### without {s}").AppendLine()
+                .Append(ps.Count == 0 ? "No reference leaderboard of the general or coding use case comes from this source: nothing to hold out.\n"
+                                      : ComparisonHarness.Summary(ps)).AppendLine();
         full.AppendLine("## Explainability").AppendLine();
         full.AppendLine("| tool | what a pick comes with |").AppendLine("|---|---|");
         full.AppendLine("| LocalAiPilot | every benchmark value with source, link, date, origin, evidence tier and weight; filters and trade-offs as codes; memory split and load settings |");
         full.AppendLine("| whichllm | quality score, benchmark status/source (direct, base model, estimated), speed confidence, fit type |");
         full.AppendLine("| llmfit | score components (quality, speed, fit, context), fit level, run mode, speed method |");
         full.AppendLine().AppendLine("## Scenarios").AppendLine().Append(ComparisonHarness.Rows(picks));
-        if (Environment.GetEnvironmentVariable("LAP_COMPARISON_FULL") is { Length: > 0 } f) await File.WriteAllTextAsync(f, "# LocalAiPilot vs whichllm and llmfit (full, private)\n\n" + full, ct);
+        if (Environment.GetEnvironmentVariable("LAP_COMPARISON_FULL") is { Length: > 0 } f) await File.WriteAllTextAsync(Path.GetFullPath(f, FakeHttp.Repo()), "# LocalAiPilot vs whichllm and llmfit (full, private)\n\n" + full, ct);
 
         var pub = new StringBuilder("# Comparison with other tools (public subset)\n\n");
         pub.Append(head);
         pub.AppendLine("This page lists only the scenarios where LocalAiPilot's pick is at least as good as every other tool's by the "
                        + "reference (and fits); the full comparison is kept privately for improving LocalAiPilot.").AppendLine();
         pub.Append(ComparisonHarness.Rows([.. picks.Where(p => p.Tool is not ("largest that fits" or "leaderboard top that fits"))], ComparisonHarness.LapBestOrTied));
-        if (Environment.GetEnvironmentVariable("LAP_COMPARISON_PUBLIC") is { Length: > 0 } pf) await File.WriteAllTextAsync(pf, pub.ToString(), ct);
+        if (Environment.GetEnvironmentVariable("LAP_COMPARISON_PUBLIC") is { Length: > 0 } pf) await File.WriteAllTextAsync(Path.GetFullPath(pf, FakeHttp.Repo()), pub.ToString(), ct);
     }
 }

@@ -65,7 +65,7 @@ public sealed class Startup(IConfiguration configuration)
                                       var hw = hardware.Value;
                                       return new ConstraintsRequest(selection.Value.Placement, resources.Value.GpuGb, resources.Value.RamGb, resources.Value.Gpus)
                                       {
-                                          RamBwGbs = hw.RamBwGbs, RamMtS = hw.RamMtS, RamChannels = hw.RamChannels, CpuMaxRamBwGbs = hw.CpuMaxRamBwGbs,
+                                          RamBwGbs = hw.RamBwGbs, RamMts = hw.RamMts, RamChannels = hw.RamChannels, CpuMaxRamBwGbs = hw.CpuMaxRamBwGbs,
                                           RamReadEfficiency = hw.RamReadEfficiency,
                                       };
                                   });

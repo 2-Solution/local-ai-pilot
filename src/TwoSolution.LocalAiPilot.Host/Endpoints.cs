@@ -28,7 +28,7 @@ internal static class Endpoints
         [property: FromQuery(Name = "ram_gb")] double? RamGb,
         [property: FromQuery(Name = "gpus")] string? Gpus,
         [property: FromQuery(Name = "ram_bw_gbs")] double? RamBwGbs,
-        [property: FromQuery(Name = "ram_mts")] double? RamMtS,
+        [property: FromQuery(Name = "ram_mts")] double? RamMts,
         [property: FromQuery(Name = "ram_channels")] int? RamChannels,
         [property: FromQuery(Name = "cpu_max_ram_bw_gbs")] double? CpuMaxRamBwGbs,
         [property: FromQuery(Name = "min_speed_vs_less_ram_percent")] double? MinSpeedVsLessRamPercent)
@@ -46,7 +46,7 @@ internal static class Endpoints
             }
             return new ConstraintsRequest(string.IsNullOrWhiteSpace(Placement) ? null : Placement, GpuGb, RamGb, list)
             {
-                RamBwGbs = RamBwGbs, RamMtS = RamMtS, RamChannels = RamChannels, CpuMaxRamBwGbs = CpuMaxRamBwGbs,
+                RamBwGbs = RamBwGbs, RamMts = RamMts, RamChannels = RamChannels, CpuMaxRamBwGbs = CpuMaxRamBwGbs,
                 MinSpeedVsLessRamPercent = MinSpeedVsLessRamPercent,
             };
         }

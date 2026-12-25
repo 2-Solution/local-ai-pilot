@@ -485,7 +485,7 @@ restart, shown by `GET /api/v1/settings/weights`, every default listed in
   above the machine clamped), `Gpus` (GPU indexes, null = all): the most the models may take, every budget included.
   Both can be overridden per request ([ADR 0016](docs/adr/0016-memory-rules-and-variants.md)); nothing is relaxed
   silently.
-- `Hardware` — the RAM bandwidth of every RAM/CPU speed estimate: a measured `RamBwGbs` wins; else `RamMtS` × 8 B ×
+- `Hardware` — the RAM bandwidth of every RAM/CPU speed estimate: a measured `RamBwGbs` wins; else `RamMts` × 8 B ×
   `RamChannels`, capped by `CpuMaxRamBwGbs`, × `RamReadEfficiency` (0.7); unknown → 180 GB/s, reported as assumed
   (`ram_bandwidth.source` in the proposal). The host's detection fills what is empty; per request `ram_bw_gbs`,
   `ram_mts`, `ram_channels`, `cpu_max_ram_bw_gbs`.
@@ -548,6 +548,11 @@ dotnet test --solution LocalAiPilot.slnx       # unit, API, architecture and sce
 Five layers (Abstractions, Domain, Application, Infrastructure, Host) with a real `Startup.cs`; the layer rules are
 tested with ArchUnitNET. Tests use xUnit v3, Shouldly, NSubstitute and `WebApplicationFactory`. Decisions are recorded
 in [`docs/adr`](docs/adr/0000-index.md). Rules for contributors and agents: [CLAUDE.md](CLAUDE.md).
+
+How good the picks are: the scenario comparison against the leaderboards on 15 machine profiles × 12 use-case sets
+([report](docs/evaluation/scenario-report.md), [rounds and accepted outliers](docs/evaluation/scenario-fixes.md)) and
+a comparison with other tools on the same profiles ([public subset](docs/evaluation/comparison-report.md): the
+scenarios where LocalAiPilot's pick is at least as good as whichllm's and llmfit's).
 
 ## Research behind the design
 
