@@ -221,6 +221,18 @@ public sealed class ApiTests : IDisposable
     }
 
     [Fact]
+    public async Task TheProposalTakesTheParallelRequests()
+    {
+        var c = app.Authorized();
+        JsonNode.Parse(await c.GetStringAsync("/api/v1/proposal", Ct))!["limits"]!["concurrency"]!.GetValue<int>().ShouldBe(1);
+        JsonNode.Parse(await c.GetStringAsync("/api/v1/proposal?concurrency=16", Ct))!["limits"]!["concurrency"]!.GetValue<int>().ShouldBe(16);
+        var bad = await c.GetAsync("/api/v1/proposal?concurrency=0", Ct);
+        bad.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await bad.Content.ReadAsStringAsync(Ct)).ShouldContain("concurrency_invalid");
+        (await app.CreateClient().GetStringAsync("/openapi/v1.json", Ct)).ShouldContain("concurrency");
+    }
+
+    [Fact]
     public async Task TheSelectionIsStored()
     {
         var c = app.Authorized();

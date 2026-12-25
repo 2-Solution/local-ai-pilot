@@ -66,7 +66,8 @@ public sealed class Startup(IConfiguration configuration)
                                       return new ConstraintsRequest(selection.Value.Placement, resources.Value.GpuGb, resources.Value.RamGb, resources.Value.Gpus)
                                       {
                                           RamBwGbs = hw.RamBwGbs, RamMts = hw.RamMts, RamChannels = hw.RamChannels, CpuMaxRamBwGbs = hw.CpuMaxRamBwGbs,
-                                          RamReadEfficiency = hw.RamReadEfficiency,
+                                          RamReadEfficiency = hw.RamReadEfficiency, BackendRamOverheadGb = hw.BackendRamOverheadGb,
+                                          Concurrency = selection.Value.Concurrency, ConcurrencyByUseCase = selection.Value.ConcurrencyByUseCase,
                                       };
                                   });
         });

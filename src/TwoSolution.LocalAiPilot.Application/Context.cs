@@ -66,6 +66,10 @@ public static class Constraints
             return ("hardware_invalid", "ram_bw_gbs, ram_mts and cpu_max_ram_bw_gbs must be positive, ram_channels 1-24, the read efficiency in (0, 1]");
         if (c.MinSpeedVsLessRamPercent is { } pc && !(pc >= 0 && pc <= 100))
             return ("speed_floor_invalid", "min_speed_vs_less_ram_percent must be between 0 and 100");
+        if (c.Concurrency is < 1 or > Throughput.MaxConcurrencyCap || (c.ConcurrencyByUseCase?.Values.Any(v => v is < 1 or > Throughput.MaxConcurrencyCap) ?? false))
+            return ("concurrency_invalid", $"concurrency must be between 1 and {Throughput.MaxConcurrencyCap}");
+        if (c.BackendRamOverheadGb?.Any(kv => !BackendRam.Defaults.ContainsKey(kv.Key) || !(kv.Value >= 0 && kv.Value <= 1024)) ?? false)
+            return ("hardware_invalid", "backend RAM overhead: llama-cpp, vllm or transformers, 0-1024 GB");
         return null;
     }
 
@@ -76,7 +80,19 @@ public static class Constraints
             RamBwGbs = req?.RamBwGbs ?? def?.RamBwGbs, RamMts = req?.RamMts ?? def?.RamMts, RamChannels = req?.RamChannels ?? def?.RamChannels,
             CpuMaxRamBwGbs = req?.CpuMaxRamBwGbs ?? def?.CpuMaxRamBwGbs, RamReadEfficiency = req?.RamReadEfficiency ?? def?.RamReadEfficiency,
             MinSpeedVsLessRamPercent = req?.MinSpeedVsLessRamPercent ?? def?.MinSpeedVsLessRamPercent,
+            Concurrency = req?.Concurrency, ConcurrencyByUseCase = req?.ConcurrencyByUseCase ?? def?.ConcurrencyByUseCase,
+            DefaultConcurrency = def?.Concurrency, BackendRamOverheadGb = req?.BackendRamOverheadGb ?? def?.BackendRamOverheadGb,
         };
+
+    /// <summary>The parallel requests in force (ADR 0017): the request's; else the highest configured value of the selected
+    /// use cases; else the configured default; else 1.</summary>
+    public static int ConcurrencyFor(ConstraintsRequest c, IReadOnlyList<string> useCases)
+    {
+        if (c.Concurrency is { } n) return n;
+        var per = useCases.Select(u => c.ConcurrencyByUseCase is not null && c.ConcurrencyByUseCase.TryGetValue(u, out var v) ? v : (int?)null)
+                          .Where(v => v is not null).Select(v => v!.Value).ToList();
+        return per.Count > 0 ? per.Max() : c.DefaultConcurrency ?? 1;
+    }
 
     /// <summary>The RAM bandwidth: a measured value (request, configuration, host) wins; else computed from the DIMMs and the
     /// CPU (request and configuration before the host's detection); else assumed.</summary>
@@ -95,6 +111,10 @@ public static class Constraints
     public static LimitsData Echo(ConstraintsRequest c, MachineTier machine, MachineTier effective)
         => new(Mode(c.Placement).ToString().ToLowerInvariant(), c.GpuGb, c.RamGb, c.Gpus, Math.Round(effective.GpuFree, 1), Math.Round(effective.RamUseGb, 1),
                c.GpuGb is { } g && machine.Gpus > 0 && g > machine.GpuFree, c.RamGb is { } r && r > machine.RamUseGb);
+
+    /// <summary>The echo with the parallel requests the plan was judged for.</summary>
+    public static LimitsData Echo(ConstraintsRequest c, MachineTier machine, MachineTier effective, int concurrency)
+        => Echo(c, machine, effective) with { Concurrency = concurrency };
 }
 
 internal static class Loader
@@ -206,14 +226,15 @@ internal static class Loader
         var am = active?.Main;
         var bw = Constraints.Bandwidth(limits, machine);
         double? ramBw = bw.Source == "assumed" ? null : bw.Gbs;
-        var t0 = MachineTier.From(gpus, machine?.RamGb, ramUsedGb: machine?.RamUsedGb ?? 0, ramBwGbs: ramBw) with { RamBwSource = bw.Source };
+        var overheads = BackendRam.Table(limits.BackendRamOverheadGb, machine?.RamOverheadGb);
+        var t0 = MachineTier.From(gpus, machine?.RamGb, ramUsedGb: machine?.RamUsedGb ?? 0, ramBwGbs: ramBw) with { RamBwSource = bw.Source, RamOverheads = overheads };
         double held = 0;
         if (am is not null)
         {
             var m = installed.FirstOrDefault(x => x.Name == am) ?? gallery.FirstOrDefault(x => ModelReading.SameModel(x.Name, am)) ?? GalleryModel.Named(am);
             held = Memory.Footprint(m, configs.GetValueOrDefault(am), t0) ?? 0;
         }
-        var t = held > 0 ? MachineTier.From(gpus, machine?.RamGb, ramUsedGb: machine?.RamUsedGb ?? 0, vramHeldGb: held, ramBwGbs: ramBw) with { RamBwSource = bw.Source } : t0;
+        var t = held > 0 ? MachineTier.From(gpus, machine?.RamGb, ramUsedGb: machine?.RamUsedGb ?? 0, vramHeldGb: held, ramBwGbs: ramBw) with { RamBwSource = bw.Source, RamOverheads = overheads } : t0;
         var input = new PlanInput(state.Selected, gallery, installed, t, [.. cloud], [.. installed.Select(m => m.Name)],
             new ActiveSetup(am, active?.Fallback), configs, settings is null ? null : new RuntimeSettings(settings.SingleBackend, settings.MaxActiveBackends),
             state.Ratings, book, runs.ToDictionary(k => k.Key, k => Mapping.ToDomain(k.Value)), Today(ports.Clock),
@@ -221,6 +242,7 @@ internal static class Loader
         {
             Placement = Constraints.Mode(limits.Placement),
             Limits = new ResourceLimits(limits.GpuGb, limits.RamGb),
+            Concurrency = Constraints.ConcurrencyFor(limits, state.Selected),
         };
         return new Loaded(input, Status(catalog), state, book, snapshot, configs, cloud, reachable) { Constraints = limits };
     }

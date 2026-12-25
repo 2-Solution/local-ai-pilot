@@ -486,10 +486,20 @@ restart, shown by `GET /api/v1/settings/weights`, every default listed in
   above the machine clamped), `Gpus` (GPU indexes, null = all): the most the models may take, every budget included.
   Both can be overridden per request ([ADR 0016](docs/adr/0016-memory-rules-and-variants.md)); nothing is relaxed
   silently.
+- `Selection:Concurrency` (default 1) and `Selection:ConcurrencyByUseCase` (use case → count, the highest selected one
+  wins): the parallel requests to expect. Above 1 the main model is judged by the speed each user sees under that load:
+  batched throughput (a MoE's touched experts, every sequence's KV cache, bounded by the GPU's compute) divided by the
+  requests; requests beyond the KV cache's `max_concurrency` wait. No batching gain is assumed when the shape, the GPU's
+  compute or a RAM part leaves it unknown. Per request `concurrency=`; the proposal shows single, per-user and aggregate
+  tok/s in `plan.main.throughput` ([ADR 0017](docs/adr/0017-throughput-under-parallel-requests.md)).
 - `Hardware` — the RAM bandwidth of every RAM/CPU speed estimate: a measured `RamBwGbs` wins; else `RamMts` × 8 B ×
   `RamChannels`, capped by `CpuMaxRamBwGbs`, × `RamReadEfficiency` (0.7); unknown → 180 GB/s, reported as assumed
   (`ram_bandwidth.source` in the proposal). The host's detection fills what is empty; per request `ram_bw_gbs`,
   `ram_mts`, `ram_channels`, `cpu_max_ram_bw_gbs`.
+  `Hardware:BackendRamOverheadGb` — host RAM a backend process takes besides the model's part in RAM (defaults: llama-cpp
+  1 GB, vllm 30 GB from a measured reference, transformers 4 GB). It counts against the RAM budget and the RAM limit,
+  never the GPU, and appears as `placement.ram_overhead_gb` with its source. A host-measured value (anonymous + shared
+  memory, never page cache) wins ([ADR 0016](docs/adr/0016-memory-rules-and-variants.md)).
 - `Ranking` — `SwitchMargin` 10, `GoodMargin` 10, `MinTokPerSec` 5, `SoftSpeedTokPerSec` 8; memory rules
   ([ADR 0016](docs/adr/0016-memory-rules-and-variants.md)): `MainMayUseRam` true, `RamSpillPenalty` 0,
   `FallbackMayUnloadMain` true, `FallbackUnloadPenalty` 5, `KvCacheQ8` true, `MinContextTokens` 8192 (fine-tune discount: `Signals:DerivativeDiscount` 0.15);

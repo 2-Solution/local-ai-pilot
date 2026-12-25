@@ -59,6 +59,8 @@ public sealed record ScoringContext(IReadOnlyList<string> UseCases, BenchmarkBoo
     public IReadOnlyDictionary<string, double>? SpeedRatios { get; init; }
     /// <summary>The calibration ratio for a model of this kind: its kind's own, else the overall one.</summary>
     public double? RatioFor(string kind) => SpeedRatios is not null && SpeedRatios.TryGetValue(kind, out var r) ? r : SpeedRatio;
+    /// <summary>The expected parallel requests (ADR 0017): above 1 the main model is judged by the speed each user sees.</summary>
+    public int Concurrency { get; init; } = 1;
     public static ScoringContext Heuristic(IReadOnlyList<string> cats) => new(cats);
     /// <summary>A snapshot with data exists: the benchmark rules apply.</summary>
     public bool BenchmarkMode => Book is { IsEmpty: false };

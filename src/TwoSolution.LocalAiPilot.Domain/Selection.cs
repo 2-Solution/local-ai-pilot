@@ -30,6 +30,8 @@ public sealed record Candidate(
     public string KvCache { get; init; } = Memory.KvF16;
     /// <summary>A smaller context or the q8_0 KV cache was needed to fit.</summary>
     public bool LoadReduced { get; init; }
+    /// <summary>The speed under the expected parallel requests (ADR 0017); `TokS` is then the per-user speed.</summary>
+    public LoadSpeed? Load { get; init; }
 }
 
 /// <summary>The runtime's settings the plan reads (read-only).</summary>
@@ -65,6 +67,8 @@ public sealed record PlanInput(
     public PlacementMode Placement { get; init; } = PlacementMode.Auto;
     /// <summary>The most GPU memory and RAM the models may take (null = all).</summary>
     public ResourceLimits? Limits { get; init; }
+    /// <summary>The expected parallel requests (ADR 0017); 1 = single stream.</summary>
+    public int Concurrency { get; init; } = 1;
     /// <summary>The machine within the limits, for the placement.</summary>
     public MachineTier EffectiveTier => Tier.Within(Limits).For(Placement);
 }
@@ -129,6 +133,20 @@ public static class Selection
         return Memory.TokensPerSecond(shape, pl, t, Quantization.Of(m).BytesPerParam, kv, cfg?.Backend);
     }
 
+    /// <summary>The main candidate's speed under the expected parallel requests (ADR 0017): the KV cache per sequence at
+    /// the loaded context, the room the fit leaves for more sequences, the batched throughput.</summary>
+    static LoadSpeed LoadOf(GalleryModel m, ModelShape shape, Placement? pl, MachineTier t, ScoringContext ctx, ModelConfig? cfg, double? single,
+                            Memory.MainFitResult fit, double? size)
+    {
+        var kvBytes = cfg?.KvBytes ?? Memory.KvBytesF16;
+        var perSeq = Memory.KvGb(fit.Context ?? Memory.ContextOf(m, cfg), m.Architecture, shape.ActiveB, kvBytes);
+        int? maxConc = size is { } sg ? Throughput.MaxConcurrency(fit.BudgetGb * FitBand.TightMax - sg, perSeq) : null;
+        if (ctx.Concurrency <= 1) return new LoadSpeed(1, single, single, single, maxConc, LoadSpeed.Single);
+        var kvRead = Memory.KvGb(Memory.KvReadContext, m.Architecture, shape.ActiveB, kvBytes);
+        return Throughput.Under(ctx.Concurrency, single, EstimateSpeed(m, shape, pl, t, cfg), shape, m.Architecture, pl, t,
+                                Quantization.Of(m).BytesPerParam, kvRead, cfg?.Backend, maxConc, t.GpuTflops);
+    }
+
     static (double? TokS, string Confidence) Speed(GalleryModel m, string name, ModelShape shape, Placement? pl, MachineTier t, ScoringContext ctx, ModelConfig? cfg = null)
     {
         var est = EstimateSpeed(m, shape, pl, t, cfg);
@@ -177,6 +195,8 @@ public static class Selection
             var pl = fit.Placement ?? Memory.Place(size, t);
             var loadCfg = fit.KvCache == Memory.KvQ8 ? (cfg ?? new ModelConfig()) with { KvBytes = Memory.KvBytesQ8 } : cfg;
             var (tokS, conf) = Speed(m, name, shape, pl, t, ctx, loadCfg);
+            var load = LoadOf(m, shape, pl, t, ctx, loadCfg, tokS, fit, size);
+            if (ctx.Concurrency > 1) tokS = load.PerUserTokS;        // judged by the speed each user sees under load (ADR 0017)
             if (tokS is { } ts && ts < ctx.W.Ranking.MinTokPerSec && name != active) continue; // too slow to answer (the running one stays judged)
             if (fit.Spills && tokS is null && name != active) continue;                         // RAM spill needs a known speed (ADR 0016)
             seen.Add(name);
@@ -200,7 +220,7 @@ public static class Selection
                 ActiveB = activeB, TokS = tokS, SpeedConfidence = conf, Context = ctxLen, ReleaseDate = m.ReleaseDate,
                 ShowsUseCase = assumed || Capabilities.Shows(caps, cats, ctx.W),
                 FitBand = size is { } sg ? Domain.FitBand.Of(sg, fit.BudgetGb) : null,
-                Placement = pl, LoadContext = fit.Context, KvCache = fit.KvCache, LoadReduced = fit.Reduced,
+                Placement = pl, LoadContext = fit.Context, KvCache = fit.KvCache, LoadReduced = fit.Reduced, Load = load,
             });
         }
         outp = SpeedFloor(outp, t, ctx.W.Ranking.MinSpeedVsLessRamPercent, active, dropped, "main");
@@ -262,11 +282,15 @@ public static class Selection
             if (ctxLen is { } cl && cl < FallbackMinContext) continue;
             var need = Memory.Footprint(m, null, null, context);
             if (need is null || need == 0) continue;
+            // the backend's host RAM (ADR 0016) comes out of the RAM the fallback may take, beside or instead of the main model
+            var oh = t.RamOverheadFor(m, null);
+            var ramBeside = Math.Max(0, t.RamUseGb - mainRamGb) - oh.Gb;
+            var ramWhole = t.RamUseGb - oh.Gb;
             // next to the main model first; else, when allowed, with the main model unloaded: the whole GPU first, the
             // rest in RAM (a MoE's routed experts first), and the speed from that placement
-            var alongside = need <= budget;
-            if (!alongside && (!rk.FallbackMayUnloadMain || need > whole)) continue;
-            var pl = alongside ? Memory.Place(need, t, mainGb) : Memory.Place(need, t);
+            var alongside = ramBeside >= 0 && need <= budget - oh.Gb;
+            if (!alongside && (!rk.FallbackMayUnloadMain || ramWhole < 0 || need > whole - oh.Gb)) continue;
+            var pl = (alongside ? Memory.Place(need, t, mainGb) : Memory.Place(need, t))! with { RamOverheadGb = oh.Gb, RamOverheadSource = oh.Source };
             var (speed, conf) = Speed(m, name, shape, pl, t, ctx);
             if (speed is null || speed < ctx.W.Ranking.MinTokPerSec) continue;
             var share = trusted ? 1.0 : Capabilities.Fit(caps, cats, ctx.W);
@@ -365,7 +389,7 @@ public static class Selection
         var active = i.Active ?? new ActiveSetup(null, null);
         var v = Ratings.For(i.W.Signals.RatingVeto ? i.Ratings : (i.Ratings ?? []).Where(r => r.Verdict != "bad").ToList(), cats);
         var rk = i.W.Ranking;
-        var ctx = new ScoringContext(cats, i.Book, i.RunStats, i.Today, FamilyVersions(i.Gallery.Concat(i.Installed)), SpeedRatio(i), i.ToolProbes, i.W) { SpeedRatios = SpeedRatios(i) };
+        var ctx = new ScoringContext(cats, i.Book, i.RunStats, i.Today, FamilyVersions(i.Gallery.Concat(i.Installed)), SpeedRatio(i), i.ToolProbes, i.W) { SpeedRatios = SpeedRatios(i), Concurrency = Math.Max(1, i.Concurrency) };
         var onDisk = i.OnDisk is { Count: > 0 } ? i.OnDisk : [.. i.Installed.Select(m => m.Name).Where(n => !string.IsNullOrEmpty(n))];
         var am = active.Main;
         // without a catalog the installed models are the catalog (unknown is not unfit)
@@ -387,7 +411,7 @@ public static class Selection
         var mainGb = main?.SizeGb ?? 0;
         if (main is not null) main = main with { Placement = main.Placement ?? Memory.Place(mainGb > 0 ? mainGb : null, t) };
         var mainGpu = main?.Placement?.GpuGb ?? 0;
-        var mainRam = main?.Placement?.RamGb ?? 0;
+        var mainRam = main?.Placement?.RamTotalGb ?? 0;          // its part in RAM plus its backend's overhead (ADR 0016)
         var (fb, fbEstOnly) = FallbackOf(cats, i.Installed, t, main?.Name, ctx, i.Exclude, i.Gallery, mainGpu, main?.ParamsB ?? 0,
                                          active.Fallback, mainRam, v["fallback"].Bad,
                                          rk.SwitchMargin + (v["fallback"].IsGood(active.Fallback) ? rk.GoodMargin : 0), cloudModels, main, dropped);

@@ -3,7 +3,11 @@ using System.Text.RegularExpressions;
 namespace TwoSolution.LocalAiPilot.Domain;
 
 /// <summary>One GPU as the host reads it: memory in MB, the card's name and bandwidth when known.</summary>
-public sealed record GpuReading(double MemTotalMb, double MemUsedMb = 0, string Name = "", double? BandwidthGbs = null);
+public sealed record GpuReading(double MemTotalMb, double MemUsedMb = 0, string Name = "", double? BandwidthGbs = null)
+{
+    /// <summary>The card's dense FP16 tensor TFLOPS when the host knows it (else the data-sheet table, ADR 0017).</summary>
+    public double? Tflops { get; init; }
+}
 
 /// <summary>The part of a LocalAI model config the memory accounting needs.</summary>
 public sealed record ModelConfig(string Backend = "", double? GpuMemoryUtilization = null, int? ContextSize = null,
@@ -41,8 +45,55 @@ public sealed record RamBandwidth(double Gbs, string Source)
     }
 }
 
-/// <summary>Where a model sits: GB on the GPU and GB in RAM.</summary>
-public sealed record Placement(double GpuGb, double RamGb);
+/// <summary>Where a model sits: GB on the GPU and GB in RAM (weights, KV cache and buffers that did not fit the GPU).
+/// `RamOverheadGb` is the host RAM the backend process takes besides that (ADR 0016), with its source.</summary>
+public sealed record Placement(double GpuGb, double RamGb)
+{
+    public double RamOverheadGb { get; init; }
+    public string RamOverheadSource { get; init; } = BackendRam.Assumed;
+    /// <summary>All the host RAM the model takes: the part in RAM plus the backend's overhead.</summary>
+    public double RamTotalGb => Math.Round(RamGb + RamOverheadGb, 1, MidpointRounding.ToEven);
+}
+
+/// <summary>The host RAM a backend process takes besides the model's part in RAM (ADR 0016): anonymous memory and shared
+/// memory of the process (never the page cache, which the kernel reclaims). Defaults per backend kind:
+/// llama.cpp 1 GB (the server process, tokenizer, host-side buffers; a projector counts with the weights); vLLM 30 GB,
+/// the measured reference of 25.12.2026 (qwen4-35b-a3b-fp8 on an RTX PRO 6000, gpu_memory_utilization 0.55,
+/// max_num_seqs 256, 262k context, prefix caching, MTP: EngineCore anon 25.2 GB + shmem 5.4 GB); transformers 4 GB
+/// (PyTorch, CUDA context, the loader's host copies; assumed). A configured value (`Hardware:BackendRamOverheadGb`)
+/// replaces a default, a value the host measured replaces both.</summary>
+public static class BackendRam
+{
+    public const string LlamaCpp = "llama-cpp", Vllm = "vllm", Transformers = "transformers";
+    public const string Measured = "measured", Configured = "configured", Reference = "measured_reference", Assumed = "assumed";
+
+    public static readonly IReadOnlyDictionary<string, RamOverhead> Defaults = new Dictionary<string, RamOverhead>
+    {
+        [LlamaCpp] = new(1.0, Assumed),
+        [Vllm] = new(30.0, Reference),
+        [Transformers] = new(4.0, Assumed),
+    };
+
+    /// <summary>The backend kind of a catalog entry: its config's backend, else its name.</summary>
+    public static string KindOf(GalleryModel m, string? backend)
+    {
+        if (ModelReading.Vllm(m, backend)) return Vllm;
+        return (backend ?? "").Contains("transformers", StringComparison.OrdinalIgnoreCase)
+               || (m.Name ?? "").Contains("transformers", StringComparison.OrdinalIgnoreCase) ? Transformers : LlamaCpp;
+    }
+
+    /// <summary>The table in force: the defaults, the configured values over them, the measured ones over both.</summary>
+    public static IReadOnlyDictionary<string, RamOverhead> Table(IReadOnlyDictionary<string, double>? configured, IReadOnlyDictionary<string, double>? measured)
+    {
+        var t = Defaults.ToDictionary(k => k.Key, k => k.Value);
+        foreach (var (k, v) in configured ?? new Dictionary<string, double>()) t[k] = new(v, Configured);
+        foreach (var (k, v) in measured ?? new Dictionary<string, double>()) t[k] = new(v, Measured);
+        return t;
+    }
+}
+
+/// <summary>The host RAM overhead of a backend in GB and where the figure comes from.</summary>
+public sealed record RamOverhead(double Gb, string Source);
 
 /// <summary>The memory the language models may use on this machine.</summary>
 public sealed record MachineTier(int Gpus, double VramGb, double VramOtherGb, double? RamGb, double RamOtherGb, double RamUseGb,
@@ -61,15 +112,34 @@ public sealed record MachineTier(int Gpus, double VramGb, double VramOtherGb, do
         var other = Math.Max(0, used - vramHeldGb);
         var ramUse = Math.Max(0, (ramGb ?? 0) * headroom - ramUsedGb);
         var bws = gpus.Select(g => g.BandwidthGbs ?? GpuBandwidth.Lookup(g.Name)).Where(b => b is > 0).Select(b => b!.Value).ToList();
+        var fl = gpus.Select(g => g.Tflops ?? GpuCompute.Lookup(g.Name)).ToList();
         return new(gpus.Count, R1(vram), R1(other), ramGb, R1(ramUsedGb), R1(ramUse), headroom, R1(Math.Min(vramHeldGb, used)),
-                   bws.Count > 0 ? bws.Min() : null, ramBwGbs is > 0 ? ramBwGbs : null);
+                   bws.Count > 0 ? bws.Min() : null, ramBwGbs is > 0 ? ramBwGbs : null)
+               { GpuTflops = fl.Count > 0 && fl.All(f => f is > 0) ? fl.Min() : null };
     }
+
+    /// <summary>The slowest GPU's dense FP16 tensor TFLOPS (null when any card's is unknown): the compute bound of a
+    /// batched decode (ADR 0017).</summary>
+    public double? GpuTflops { get; init; }
 
     /// <summary>Where `RamBwGbs` comes from: measured, computed or assumed (no value: the default, assumed).</summary>
     public string RamBwSource { get; init; } = "measured";
 
     /// <summary>The RAM bandwidth the speed estimates use and its source.</summary>
     public RamBandwidth RamBandwidth => RamBwGbs is > 0 ? new(RamBwGbs.Value, RamBwSource) : new(DefaultRamBw, "assumed");
+
+    /// <summary>The host RAM overhead per backend kind (ADR 0016); null = the defaults.</summary>
+    public IReadOnlyDictionary<string, RamOverhead>? RamOverheads { get; init; }
+
+    /// <summary>The host RAM the backend of this entry takes besides the model's part in RAM.</summary>
+    public RamOverhead RamOverheadFor(GalleryModel m, ModelConfig? cfg)
+    {
+        var kind = BackendRam.KindOf(m, cfg?.Backend);
+        return (RamOverheads ?? BackendRam.Defaults).TryGetValue(kind, out var o) ? o : BackendRam.Defaults[kind];
+    }
+
+    /// <summary>This machine with `gb` of its RAM taken by a backend's overhead.</summary>
+    public MachineTier LessRam(double gb) => gb <= 0 ? this : this with { RamUseGb = R1(Math.Max(0, RamUseGb - gb)) };
 
     /// <summary>A resource limit on the GPU memory the models may take (null = no limit).</summary>
     public double? GpuCapGb { get; init; }
@@ -91,7 +161,7 @@ public sealed record MachineTier(int Gpus, double VramGb, double VramOtherGb, do
 
     /// <summary>The machine the main model is chosen for: with `Ram` a machine without GPU (the RAM's bandwidth).</summary>
     public MachineTier For(PlacementMode p)
-        => p == PlacementMode.Ram ? this with { Gpus = 0, VramGb = 0, VramOtherGb = 0, VramHeldGb = 0, GpuBwGbs = null, GpuCapGb = null } : this;
+        => p == PlacementMode.Ram ? this with { Gpus = 0, VramGb = 0, VramOtherGb = 0, VramHeldGb = 0, GpuBwGbs = null, GpuCapGb = null, GpuTflops = null } : this;
 
     static double R1(double v) => Math.Round(v, 1, MidpointRounding.ToEven);
 }
@@ -247,6 +317,16 @@ public static class Memory
     public static MainFitResult MainFit(GalleryModel m, MachineTier t, ModelConfig? cfg = null, bool mayUseRam = true, int minContext = 8192, bool kvQ8 = true)
     {
         cfg ??= new ModelConfig();
+        // the backend's own host RAM comes first (ADR 0016): it never fits a machine whose usable RAM is smaller, and the
+        // rest of the RAM budget is what the model's part in RAM may take
+        var oh = t.RamOverheadFor(m, cfg);
+        var r = MainFitWithin(m, t.LessRam(oh.Gb), cfg, mayUseRam, minContext, kvQ8);
+        if (oh.Gb > t.RamUseGb + 1e-9) return r with { Fits = false, Placement = null, Spills = false };
+        return r.Placement is null ? r : r with { Placement = r.Placement with { RamOverheadGb = oh.Gb, RamOverheadSource = oh.Source } };
+    }
+
+    static MainFitResult MainFitWithin(GalleryModel m, MachineTier t, ModelConfig cfg, bool mayUseRam, int minContext, bool kvQ8)
+    {
         var gpuOnly = MainBudget(t);
         var full = Footprint(m, cfg, t);
         var ctx0 = ContextOf(m, cfg);
@@ -409,10 +489,10 @@ public static class MemoryGraphic
         if (t.Gpus > 0)
         {
             var usable = t.GpuFree;                          // GpuUse of the card minus what others hold
-            double a = main?.GpuGb ?? 0, b = fallback?.GpuGb ?? 0;
+            double a = main?.GpuGb ?? 0, b = fallback?.GpuGb ?? 0;      // the backends' overhead is host RAM only
             rows.Add(new("gpu", t.VramGb, R1(usable), a, b, t.VramOtherGb, R1(Math.Max(0, usable - a - b))));
         }
-        double ra = main?.RamGb ?? 0, rb = fallback?.RamGb ?? 0;
+        double ra = main?.RamTotalGb ?? 0, rb = fallback?.RamTotalGb ?? 0;
         rows.Add(new("ram", t.RamGb ?? 0, t.RamUseGb, ra, rb, t.RamOtherGb, R1(Math.Max(0, t.RamUseGb - ra - rb))));
         return rows;
     }

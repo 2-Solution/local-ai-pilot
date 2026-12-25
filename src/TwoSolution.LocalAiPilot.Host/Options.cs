@@ -25,9 +25,14 @@ public sealed class ApiOptions
 public sealed class SelectionOptions
 {
     public string Placement { get; set; } = "auto";
+    /// <summary>The expected parallel requests (ADR 0017); 1 = single stream.</summary>
+    public int Concurrency { get; set; } = 1;
+    /// <summary>Parallel requests per use case id; the highest of the selected use cases wins over `Concurrency`.</summary>
+    public Dictionary<string, int>? ConcurrencyByUseCase { get; set; }
 
     public IReadOnlyList<string> Validate()
-        => Constraints.Invalid(new ConstraintsRequest(Placement)) is { } e ? [$"Selection:Placement: {e.Message}"] : [];
+        => Constraints.Invalid(new ConstraintsRequest(Placement) { Concurrency = Concurrency, ConcurrencyByUseCase = ConcurrencyByUseCase }) is { } e
+            ? [$"Selection: {e.Message}"] : [];
 }
 
 /// <summary>The most memory the models may take by default (section `Resources`, ADR 0016): `GpuGb`, `RamGb` (null =
@@ -54,10 +59,13 @@ public sealed class HardwareOptions
     public int? RamChannels { get; set; }
     public double? CpuMaxRamBwGbs { get; set; }
     public double RamReadEfficiency { get; set; } = RamBandwidth.DefaultReadEfficiency;
+    /// <summary>Host RAM per backend kind (llama-cpp, vllm, transformers) besides the model's part in RAM; empty = the
+    /// defaults (1 / 30 / 4 GB). A value the host measured wins (ADR 0016).</summary>
+    public Dictionary<string, double>? BackendRamOverheadGb { get; set; }
 
     public IReadOnlyList<string> Validate()
         => Constraints.Invalid(new ConstraintsRequest { RamBwGbs = RamBwGbs, RamMts = RamMts, RamChannels = RamChannels, CpuMaxRamBwGbs = CpuMaxRamBwGbs,
-                                                        RamReadEfficiency = RamReadEfficiency }) is { } e ? [$"Hardware: {e.Message}"] : [];
+                                                        RamReadEfficiency = RamReadEfficiency, BackendRamOverheadGb = BackendRamOverheadGb }) is { } e ? [$"Hardware: {e.Message}"] : [];
 }
 
 /// <summary>Swagger UI at /swagger and the OpenAPI documents at /openapi/{name}.json (section `Swagger`).</summary>

@@ -18,9 +18,18 @@ public sealed record ConstraintsRequest(string? Placement = null, double? GpuGb 
     /// <summary>A candidate that uses RAM must reach this percentage of the decode speed of the best candidate that needs
     /// less or no RAM (overrides Weights:Ranking:MinSpeedVsLessRamPercent).</summary>
     public double? MinSpeedVsLessRamPercent { get; init; }
+    /// <summary>The expected parallel requests (1-1024, ADR 0017): above 1 the main model is judged by the speed each user
+    /// sees under that load (overrides Selection:Concurrency and Selection:ConcurrencyByUseCase).</summary>
+    public int? Concurrency { get; init; }
+    /// <summary>Parallel requests per use case (configuration only); the highest of the selected use cases applies.</summary>
+    public IReadOnlyDictionary<string, int>? ConcurrencyByUseCase { get; init; }
+    /// <summary>Host RAM per backend kind in GB besides the model's part in RAM (Hardware:BackendRamOverheadGb, ADR 0016).</summary>
+    public IReadOnlyDictionary<string, double>? BackendRamOverheadGb { get; init; }
+    /// <summary>The configured default (Selection:Concurrency), kept apart from a request's value when merged.</summary>
+    public int? DefaultConcurrency { get; init; }
 
     public bool IsEmpty => Placement is null && GpuGb is null && RamGb is null && Gpus is null && RamBwGbs is null && RamMts is null
-                           && RamChannels is null && CpuMaxRamBwGbs is null && MinSpeedVsLessRamPercent is null;
+                           && RamChannels is null && CpuMaxRamBwGbs is null && MinSpeedVsLessRamPercent is null && Concurrency is null;
 }
 
 /// <summary>POST /apply: a proposal (by its id, made with the same `constraints`) or a model pair.</summary>

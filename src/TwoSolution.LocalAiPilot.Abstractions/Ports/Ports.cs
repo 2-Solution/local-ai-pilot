@@ -45,7 +45,12 @@ public interface IInferenceSystem
 public sealed record GpuData(int Index, string Name, double MemTotalMb, double MemUsedMb, double? BandwidthGbs = null);
 
 public sealed record MachineData(IReadOnlyList<GpuData> Gpus, double? RamGb, double? RamUsedGb, double? RamBwGbs = null,
-                                 double? RamMts = null, int? RamChannels = null, double? CpuMaxRamBwGbs = null);
+                                 double? RamMts = null, int? RamChannels = null, double? CpuMaxRamBwGbs = null)
+{
+    /// <summary>Host RAM per backend kind (llama-cpp, vllm, transformers) the host measured for a running backend process:
+    /// anonymous plus shared memory, never the page cache (ADR 0016). Replaces the configured and default figures.</summary>
+    public IReadOnlyDictionary<string, double>? RamOverheadGb { get; init; }
+}
 
 public sealed record RunStatsData(int Runs, double? Success, double? SuccessLow, double? SuccessHigh, double? TokS = null);
 

@@ -17,8 +17,10 @@ internal static class Endpoints
         + "no_candidate_within_limits, never a silent relaxation; the answer echoes the effective limits. RAM bandwidth: ram_bw_gbs "
         + "(measured, wins), else ram_mts x 8 B x ram_channels capped by cpu_max_ram_bw_gbs, x the read efficiency; unknown: assumed "
         + "(ram_bandwidth.source). min_speed_vs_less_ram_percent: a candidate using RAM must reach this share of the speed of the best "
-        + "candidate needing less RAM (filtered: slower_than_less_ram_alternative). 400 placement_invalid / limit_invalid / "
-        + "hardware_invalid / speed_floor_invalid.";
+        + "candidate needing less RAM (filtered: slower_than_less_ram_alternative). concurrency=1-1024: expected parallel "
+        + "requests; above 1 the main model is judged by the per-user speed under that load (plan.main.throughput: single, per-user and "
+        + "aggregate tok/s, max_concurrency whose KV cache fits, basis). 400 placement_invalid / limit_invalid / "
+        + "hardware_invalid / speed_floor_invalid / concurrency_invalid.";
 
     /// <summary>The optional query of the proposal, findings and check: placement, resource limits, RAM bandwidth facts,
     /// the relative speed floor (ADR 0016).</summary>
@@ -31,7 +33,8 @@ internal static class Endpoints
         [property: FromQuery(Name = "ram_mts")] double? RamMts,
         [property: FromQuery(Name = "ram_channels")] int? RamChannels,
         [property: FromQuery(Name = "cpu_max_ram_bw_gbs")] double? CpuMaxRamBwGbs,
-        [property: FromQuery(Name = "min_speed_vs_less_ram_percent")] double? MinSpeedVsLessRamPercent)
+        [property: FromQuery(Name = "min_speed_vs_less_ram_percent")] double? MinSpeedVsLessRamPercent,
+        [property: FromQuery(Name = "concurrency")] int? Concurrency)
     {
         /// <summary>The request's constraints; null when `gpus` is no list of indexes.</summary>
         public ConstraintsRequest? Request()
@@ -47,7 +50,7 @@ internal static class Endpoints
             return new ConstraintsRequest(string.IsNullOrWhiteSpace(Placement) ? null : Placement, GpuGb, RamGb, list)
             {
                 RamBwGbs = RamBwGbs, RamMts = RamMts, RamChannels = RamChannels, CpuMaxRamBwGbs = CpuMaxRamBwGbs,
-                MinSpeedVsLessRamPercent = MinSpeedVsLessRamPercent,
+                MinSpeedVsLessRamPercent = MinSpeedVsLessRamPercent, Concurrency = Concurrency,
             };
         }
     }

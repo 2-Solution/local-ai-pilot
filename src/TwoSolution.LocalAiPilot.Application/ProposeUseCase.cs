@@ -41,7 +41,7 @@ public sealed class ProposeUseCase(PilotPorts ports, ILogger<ProposeUseCase>? lo
             },
             new CompareData(Mapping.ToData(cmp.Main), Mapping.ToData(cmp.Fallback), cmp.Optimal),
             Mapping.ToData(l.State), l.Catalog, Loader.Summary(l.Snapshot, l.Book))
-        { Limits = Constraints.Echo(l.Constraints, i.Tier, effective), RamBandwidth = new RamBandwidthData(i.Tier.RamBandwidth.Gbs, i.Tier.RamBandwidth.Source) };
+        { Limits = Constraints.Echo(l.Constraints, i.Tier, effective, i.Concurrency), RamBandwidth = new RamBandwidthData(i.Tier.RamBandwidth.Gbs, i.Tier.RamBandwidth.Source) };
         return new Result(data, plan, l);
     }
 

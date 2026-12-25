@@ -107,3 +107,38 @@ both shape the candidate list first. It applies to the main candidates (and so t
 the running model stays judged. A dropped candidate is listed in `plan.filtered` as
 `slower_than_less_ram_alternative` with its tok/s, the alternative and its tok/s, and the percentage. A machine
 without GPU (or placement `ram`) has nothing "with less RAM" to compare against: the floor does not apply there.
+
+## Backend host-RAM overhead (operator, 25.12.2026)
+
+A measurement on the platform showed that a model's host RAM is more than its spilled weights. vLLM served
+qwen4-35b-a3b-fp8 on an RTX PRO 6000 with `gpu_memory_utilization` 0.55, `max_num_seqs` 256, a 262k context, prefix
+caching and MTP. The model sat fully on the GPU, yet the EngineCore process held 25.2 GB of anonymous memory and 5.4 GB
+of shared memory (cgroup `memory.stat`). The 80 GB of file cache next to it is reclaimable page cache and does not
+count. LocalAiPilot reported "0 GB in RAM" for that model.
+
+- **Per backend kind, a host-RAM overhead** comes on top of the model's part in RAM:
+  - llama.cpp 1 GB, assumed: the server process, tokenizer and host-side buffers. A projector counts with the weights.
+  - vLLM 30 GB, the measured reference above (`measured_reference`). It is flat: one measurement cannot justify a
+    split into a base part and a part that grows with `max_num_seqs` and the context. Configure a smaller figure for
+    small-context vLLM setups.
+  - transformers 4 GB, assumed: PyTorch, the CUDA context and the loader's host copies.
+
+  The kind comes from the model config's backend, else from the catalog entry's name (`:vllm`, `transformers`).
+- **Overrides.** `Hardware:BackendRamOverheadGb` (`{"vllm": 24}`, request field `backend_ram_overhead_gb`) replaces a
+  default (`configured`). A value the host measured replaces both (`measured`; `MachineData.ram_overhead_gb` from the
+  host actions). The host measures anonymous plus shared memory of the backend's container or process, never the
+  page cache.
+- **What it counts against.** The overhead counts against the RAM budget and the RAM resource limit, never against
+  the GPU:
+  - The main model's fit first takes the overhead out of the usable RAM. A model whose overhead exceeds the usable RAM
+    does not fit, even fully on the GPU.
+  - The fallback needs room for its own overhead, beside the main model (the main model's RAM part plus its overhead
+    taken out) or with the main model unloaded.
+  - The memory graphic's RAM row shows the model's RAM part plus its overhead.
+- **Response.** `placement.ram_overhead_gb` and `placement.ram_overhead_source` sit next to `placement.ram_gb` (the
+  spilled weights). The speed rules are unchanged: the overhead is no weight read per token, so the relative speed
+  floor and the spill rules still look at `ram_gb` only.
+- **Effect on the harness.** Checked against the committed code on the same snapshot: every main pick and every total
+  is unchanged (5 gross outliers, top 3 / top 5 123 / 133). Nothing moves on the GPU profiles from 24 GB up. The 1 GB
+  llama.cpp overhead takes smaller load settings earlier on cpu-16 and cpu-64, and 5 fallbacks on gpu-16 and
+  unified-64 change. Details in `docs/evaluation/scenario-fixes.md`.

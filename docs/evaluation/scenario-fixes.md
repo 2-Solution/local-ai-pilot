@@ -65,3 +65,22 @@ variant should not count as the same weights).
 
 Resolved in round 3: *gpu-32 programming, programming+data - fallback gpt-oss-120b* (a larger MoE with experts offloaded
 to RAM is now estimated correctly and preferred) and *cpu-64 data*.
+
+## Checks after the shipped defaults (25.12.2026, no tuning)
+
+Both changes were run on the same snapshot against the committed code (59a1fd6), all 180 scenarios, GPU-only
+reference.
+
+- **Parallel requests (ADR 0017)** at concurrency 1: the output is identical in all 180 scenarios.
+- **Backend host-RAM overhead (ADR 0016).** The main pick is unchanged in every scenario, and so are the totals:
+  5 gross outliers, top 3 / top 5 123 / 133, 146 fallbacks with no problem. Mean overlap@5 goes from 2.36 to 2.39,
+  close calls from 16 to 17. Where it shows:
+  - No change on any GPU profile from 24 GB up, the dual GPU or the workstation.
+  - cpu-16: the 1 GB llama.cpp overhead takes the q8_0 KV cache or a smaller context earlier, so the main model's RAM
+    part shrinks (11.9 → 11.5 GB). Seven top-5 lists change; overlap@5 rises in five scenarios.
+  - cpu-64: the same load-setting change in 9 placements.
+  - gpu-16 general: a different fallback (mistral-5-nano → qwen3-next-80b-a3b-thinking).
+  - unified-64: 4 different fallbacks.
+  - The fallback changes come from the main model's backend overhead now leaving less RAM beside it.
+
+The workstation check of ADR 0017 is in [concurrency-check.md](concurrency-check.md).

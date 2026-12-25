@@ -19,7 +19,11 @@ public sealed record RamBandwidthData(double Value, string Source);
 /// <summary>The constraints a proposal was made with (ADR 0016): the placement, the limits asked for (null = all), the
 /// GPUs used, and the effective memory the models may take - a limit above the machine clamped to it.</summary>
 public sealed record LimitsData(string Placement, double? RequestedGpuGb, double? RequestedRamGb, IReadOnlyList<int>? Gpus,
-                                double GpuGb, double RamGb, bool GpuClamped, bool RamClamped);
+                                double GpuGb, double RamGb, bool GpuClamped, bool RamClamped)
+{
+    /// <summary>The parallel requests the main model was judged for (ADR 0017).</summary>
+    public int Concurrency { get; init; } = 1;
+}
 
 public sealed record HardwareData(int Gpus, double VramGb, double VramOtherGb, double? RamGb, double RamOtherGb, double RamUseGb,
                                   double Headroom, double VramHeldGb, double? GpuBwGbs, double? RamBwGbs, double GpuFreeGb);
@@ -43,7 +47,13 @@ public sealed record VariantData(string Label, bool Recommended, string Name, do
 
 public sealed record MemoryRowData(string Memory, double CapacityGb, double UsableGb, double MainGb, double FallbackGb, double OtherGb, double FreeGb);
 
-public sealed record PlacementData(double GpuGb, double RamGb);
+/// <summary>Where a model sits: `ram_gb` is its part in RAM (spilled weights, KV cache), `ram_overhead_gb` the host RAM its
+/// backend process takes besides that, `ram_overhead_source` measured | configured | measured_reference | assumed (ADR 0016).</summary>
+public sealed record PlacementData(double GpuGb, double RamGb)
+{
+    public double RamOverheadGb { get; init; }
+    public string? RamOverheadSource { get; init; }
+}
 
 public sealed record StatusData(string State, double? Progress = null);
 
@@ -52,7 +62,16 @@ public sealed record CandidateData(
     IReadOnlyList<string> Abilities, double Fit, bool FitAssumed, string Tier, double Quality, double? Margin, int? Context,
     string? FitBand, double? TokS, string SpeedConfidence, string? ToolProbe, string Confidence, StatusData Status,
     IReadOnlyList<SignalData> Signals, string Deciding, double Coverage, string Quant, IReadOnlyList<IReadOnlyDictionary<string, object?>> Filters,
-    LoadSettingsData? Load = null, bool UnloadsMain = false);
+    LoadSettingsData? Load = null, bool UnloadsMain = false)
+{
+    /// <summary>The speed under the expected parallel requests (ADR 0017); null for the fallback.</summary>
+    public ThroughputData? Throughput { get; init; }
+}
+
+/// <summary>Speed under load (ADR 0017): `tok_s` of the candidate is `per_user_tok_s` when concurrency is above 1.
+/// `basis`: single | batched | compute_bound | sequential (no batching gain counted). `max_concurrency`: the most
+/// parallel requests whose KV cache at the loaded context still fits (null: unknown).</summary>
+public sealed record ThroughputData(int Concurrency, double? SingleTokS, double? PerUserTokS, double? ThroughputTokS, int? MaxConcurrency, string Basis);
 
 /// <summary>How the model is to be loaded (ADR 0016): the context and the KV cache type the memory accounting chose;
 /// the caller applies them to the runtime's model config (LocalAI: context_size, cache_type_k / cache_type_v).</summary>
