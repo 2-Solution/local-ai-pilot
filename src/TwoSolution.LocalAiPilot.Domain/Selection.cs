@@ -18,6 +18,10 @@ public sealed record Candidate(
     public int? Context { get; init; }
     public string? ToolProbe { get; init; }
     public string? ReleaseDate { get; init; }
+    /// <summary>The model shows (has, any origin) at least one ability the selected use cases weigh besides chat; a
+    /// model that shows none ranks below the others unless a benchmark knows it (unknown is not unfit, but it is no
+    /// fit either).</summary>
+    public bool ShowsUseCase { get; init; } = true;
 }
 
 /// <summary>The runtime's settings the plan reads (read-only).</summary>
@@ -152,13 +156,14 @@ public static class Selection
                                    tier, card, note, fam, ver, score, filters)
             {
                 ActiveB = activeB, TokS = tokS, SpeedConfidence = conf, Context = ctxLen, ReleaseDate = m.ReleaseDate,
+                ShowsUseCase = assumed || Capabilities.Shows(caps, cats, ctx.W),
                 FitBand = size is { } sg ? Domain.FitBand.Of(sg, Memory.MainBudget(t)) : null,
             });
         }
         // a model that shows nothing, or none of the use cases' abilities, ranks below the others - unless a benchmark
         // knows it (the catalog's strongest models often carry no tags at all); ties: the newer generation, then installed
         return [.. Pareto(outp).OrderBy(x => x.Tier == "plain" && x.Score.EstimateOnly)
-                       .ThenBy(x => cats.Count > 0 && x.Fit <= 0 && x.Score.EstimateOnly)
+                       .ThenBy(x => cats.Count > 0 && !x.ShowsUseCase && x.Score.EstimateOnly)
                        .ThenByDescending(x => x.Strength).ThenByDescending(x => ModelReading.VersionNumber(x.Version))
                        .ThenByDescending(x => x.Installed).ThenBy(x => x.Name, StringComparer.Ordinal)];
     }
@@ -282,7 +287,7 @@ public static class Selection
         // without a catalog the installed models are the catalog (unknown is not unfit)
         var catalog = i.Gallery.Count > 0 ? i.Gallery : i.Installed;
         var cands = Rank(cats, catalog, t, ctx, i.Exclude, onDisk, am, i.Configs, am is null ? [] : [am], v["main"].Bad);
-        var fits = cands.Where(c => c.Fit > 0 || cats.Count == 0 || !c.Score.EstimateOnly).ToList();
+        var fits = cands.Where(c => c.ShowsUseCase || cats.Count == 0 || !c.Score.EstimateOnly).ToList();
         var @base = fits.FirstOrDefault(c => ModelReading.SameModel(c.Name, am)) ?? fits.FirstOrDefault(c => c.Installed);
         var (main, kept, estOnly) = KeepOrSwitch(cands, @base, rk.SwitchMargin + (@base is not null && v["main"].IsGood(@base.Name) ? rk.GoodMargin : 0), ctx.BenchmarkMode);
         if (kept && @base is not null && ModelReading.SameModel(@base.Name, am)) notes.Add("keep_active");

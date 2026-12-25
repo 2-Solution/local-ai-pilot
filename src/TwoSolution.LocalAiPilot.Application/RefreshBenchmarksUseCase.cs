@@ -102,9 +102,11 @@ public sealed class RefreshBenchmarksUseCase(PilotPorts ports)
         return Outcome<SnapshotSummary>.Ok(Loader.Summary(data, book));
     }
 
+    /// <summary>The error text of a failed source, cut to 200 characters (the adapters put the HTTP status into their
+    /// messages; the Application knows no HTTP types, ADR 0001).</summary>
     internal static string Short(Exception e)
     {
-        var m = e is HttpRequestException h && h.StatusCode is { } sc ? $"HTTP {(int)sc}" : e.Message;
+        var m = e.Message;
         return m.Length > 200 ? m[..200] : m;
     }
 

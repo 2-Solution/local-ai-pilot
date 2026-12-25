@@ -1,295 +1,328 @@
 using TwoSolution.LocalAiPilot.Domain;
+using Shouldly;
 using static TwoSolution.LocalAiPilot.Tests.Fx;
 
 namespace TwoSolution.LocalAiPilot.Tests;
 
 /// <summary>Ported from aipc test_usecases.py (PlanEngine): the plan picks a main and a fallback per machine and use case.</summary>
-[UseCase("Plan engine: main and fallback per machine and use case")]
 public sealed class PlanEngineTests
 {
     static (Candidate? C, bool) Fb(IReadOnlyList<string> cats, IReadOnlyList<GalleryModel> installed, MachineTier t, string? main,
                                    IReadOnlyList<GalleryModel>? gallery = null, double mainGb = 0, double mainParams = 0, string? active = null)
         => Selection.FallbackOf(cats, installed, t, main, null, null, gallery, mainGb, mainParams, active);
 
-    public void TestProgrammingPrefersCodeModels()
+    [Fact]
+    public void ProgrammingPrefersCodeModels()
     {
-        Assert.Equal("qwen3-coder-30b-a3b", Selection.Rank(["programming"], Gallery, Gpu)[0].Name);
+        (Selection.Rank(["programming"], Gallery, Gpu)[0].Name).ShouldBe("qwen3-coder-30b-a3b");
         var p = Plan(["programming"], Gallery, [M("glm-4.5-air-q4_k_m")], Gpu, onDisk: ["glm-4.5-air-q4_k_m"]);
-        Assert.Equal("qwen3-coder-30b-a3b", p.Main!.Name);
+        p.Main!.Name.ShouldBe("qwen3-coder-30b-a3b");
     }
 
-    public void TestNoUseCaseStrengthDecides()
+    [Fact]
+    public void NoUseCaseStrengthDecides()
     {
         var small = Gallery.Where(m => m.Name != "qwen3-32b" && !m.Name.StartsWith("whisper") && !m.Name.StartsWith("nomic")).ToList();
-        Assert.Equal("qwen3-coder-30b-a3b", Plan([], small, [], Gpu).Main!.Name);   // the biggest that still fits
+        (Plan([], small, [], Gpu).Main!.Name).ShouldBe("qwen3-coder-30b-a3b");   // the biggest that still fits
     }
 
-    public void TestSpeechAndEmbeddingNeverCandidates()
+    [Fact]
+    public void SpeechAndEmbeddingNeverCandidates()
     {
-        Assert.True(ModelReading.SpeechOnly("whisper-large-v3", "Speech recognition"));
-        Assert.True(ModelReading.SpeechOnly("nomic-embed-text-v1.5", "Embedding model"));
+        (ModelReading.SpeechOnly("whisper-large-v3", "Speech recognition")).ShouldBeTrue();
+        (ModelReading.SpeechOnly("nomic-embed-text-v1.5", "Embedding model")).ShouldBeTrue();
         var names = Names(Selection.Rank(["support"], Gallery, Gpu));
-        Assert.NotIn("whisper-large-v3", names);
-        Assert.NotIn("nomic-embed-text-v1.5", names);
+        names.ShouldNotContain("whisper-large-v3");
+        names.ShouldNotContain("nomic-embed-text-v1.5");
     }
 
-    public void TestSizeFromName()
+    [Fact]
+    public void SizeFromName()
     {
-        Assert.Equal(30, ModelReading.SizeParams("Qwen3-30B-A3B"));
-        Assert.Equal(null, ModelReading.SizeParams("GLM-4.5-Air"));
-        Assert.Equal(null, ModelReading.SizeParams("llama-3.1"));
-        Assert.Equal(3.0, ModelReading.ActiveParams("Qwen3-30B-A3B"));
-        Assert.Equal(null, ModelReading.ActiveParams("llama-3.1-8b"));
-        Assert.Equal(13.0, ModelReading.ActiveParams("deepseek-v4-flash",
-            "V4-Pro with 1.6T parameters (49B activated) and V4-Flash with 284B parameters (13B activated)", 284));
+        (ModelReading.SizeParams("Qwen3-30B-A3B")).ShouldBe(30);
+        (ModelReading.SizeParams("GLM-4.5-Air")).ShouldBeNull();
+        (ModelReading.SizeParams("llama-3.1")).ShouldBeNull();
+        (ModelReading.ActiveParams("Qwen3-30B-A3B")).ShouldBe(3.0);
+        (ModelReading.ActiveParams("llama-3.1-8b")).ShouldBeNull();
+        (ModelReading.ActiveParams("deepseek-v4-flash",
+            "V4-Pro with 1.6T parameters (49B activated) and V4-Flash with 284B parameters (13B activated)", 284)).ShouldBe(13.0);
     }
 
-    public void TestSizeFromGalleryField()
+    [Fact]
+    public void SizeFromGalleryField()
     {
-        Assert.Equal(18.7, ModelReading.SizeBytes(M("x", size: "20066211072B")));
-        Assert.Equal(9.3, ModelReading.SizeBytes(M("x", size: "9.3GB")));
-        Assert.Equal(0.3, ModelReading.SizeBytes(M("x", size: "327MB")));
-        Assert.Equal(null, ModelReading.SizeBytes(M("qwen3-32b")));
+        (ModelReading.SizeBytes(M("x", size: "20066211072B"))).ShouldBe(18.7);
+        (ModelReading.SizeBytes(M("x", size: "9.3GB"))).ShouldBe(9.3);
+        (ModelReading.SizeBytes(M("x", size: "327MB"))).ShouldBe(0.3);
+        (ModelReading.SizeBytes(M("qwen3-32b"))).ShouldBeNull();
     }
 
-    public void TestAbilitiesFromTags()
+    [Fact]
+    public void AbilitiesFromTags()
     {
-        Assert.Seq(["code", "long", "tools"], ModelReading.Sorted(ModelReading.Abilities(M("qwen3-coder", tags: ["coding", "function-calling", "long-context", "llm"]))));
-        Assert.NotIn("code", ModelReading.Abilities(M("x", tags: ["instruction-tuned"])));
+        (ModelReading.Sorted(ModelReading.Abilities(M("qwen3-coder", tags: ["coding", "function-calling", "long-context", "llm"])))).ShouldBe(new[] { "code", "long", "tools" });
+        (ModelReading.Abilities(M("x", tags: ["instruction-tuned"]))).ShouldNotContain("code");
     }
 
-    public void TestTooLargeIsNotACandidate()
+    [Fact]
+    public void TooLargeIsNotACandidate()
     {
         var big = Gallery.Append(M("llama-3.1-405b", "General")).ToList();
-        Assert.NotIn("llama-3.1-405b", Names(Selection.Rank([], big, Cpu)));
+        (Names(Selection.Rank([], big, Cpu))).ShouldNotContain("llama-3.1-405b");
         var got = Selection.Rank([], Gallery, Gpu, onDisk: ["llama-3.1-8b-instruct"]);
-        Assert.Equal("qwen3-32b", got[0].Name);                    // installed is only a tie-breaker
-        Assert.True(got.First(c => c.Name == "llama-3.1-8b-instruct").Installed);
+        got[0].Name.ShouldBe("qwen3-32b");                    // installed is only a tie-breaker
+        (got.First(c => c.Name == "llama-3.1-8b-instruct").Installed).ShouldBeTrue();
     }
 
-    public void TestGpuMemoryIsUsedButNotToTheBrink()
+    [Fact]
+    public void GpuMemoryIsUsedButNotToTheBrink()
     {
         var t24 = MachineTier.From([new GpuReading(24 * 1024)], 64);
-        Assert.Equal((20.2, true), ToTuple(Memory.Fit(M("x", size: "17GB"), t24)));
-        Assert.Equal((22.2, false), ToTuple(Memory.Fit(M("x", size: "19GB"), t24)));
-        Assert.Equal((81.2, true), ToTuple(Memory.Fit(M("x", size: "78GB"), Gpu)));
-        Assert.Equal((83.2, false), ToTuple(Memory.Fit(M("x", size: "80GB"), Gpu)));
+        // the need is the weights, the KV cache of the default context (3.2 GB without architecture or size) and
+        // 0.5 GB of compute buffers; a model may take 85 % of the GPU memory, and fits up to 98 % of that (tight band)
+        ToTuple(Memory.Fit(M("x", size: "16GB"), t24)).ShouldBe((19.7, true));       // of 24 x 0.85 = 20.4
+        ToTuple(Memory.Fit(M("x", size: "16.5GB"), t24)).ShouldBe((20.2, false));    // 99 %: too tight
+        ToTuple(Memory.Fit(M("x", size: "19GB"), t24)).ShouldBe((22.7, false));
+        ToTuple(Memory.Fit(M("x", size: "76GB"), Gpu)).ShouldBe((79.7, true));      // of 96 x 0.85 = 81.6
+        ToTuple(Memory.Fit(M("x", size: "80GB"), Gpu)).ShouldBe((83.7, false));
     }
 
     static (double, bool) ToTuple((double? Gb, bool Fits) f) => (f.Gb ?? -1, f.Fits);
 
-    public void TestQualityBeatsASmallModelOfTheSameUseCase()
+    [Fact]
+    public void QualityBeatsASmallModelOfTheSameUseCase()
     {
-        Assert.Equal("small-chat-8b", Selection.Rank([], [M("big-base-70b", "Base model, pretrained", ["llm"]), M("small-chat-8b", "Small general model", ["instruction-tuned"])], Gpu)[0].Name);
-        Assert.Equal("coder-30b", Selection.Rank([], [M("big-plain-70b", "General", ["llm"]), M("coder-30b", "Code model", ["coding"])], Gpu)[0].Name);
+        (Selection.Rank([], [M("big-base-70b", "Base model, pretrained", ["llm"]), M("small-chat-8b", "Small general model", ["instruction-tuned"])], Gpu)[0].Name).ShouldBe("small-chat-8b");
+        (Selection.Rank([], [M("big-plain-70b", "General", ["llm"]), M("coder-30b", "Code model", ["coding"])], Gpu)[0].Name).ShouldBe("coder-30b");
     }
 
-    public void TestFallbackIsLargeWithFewActive()
+    [Fact]
+    public void FallbackIsLargeWithFewActive()
     {
-        Assert.Null(Fb([], [M("glm-4.5-air-q4_k_m", size: "60GB", tags: ["moe", "reasoning"])], Cpu, null).C);   // MoE, active unknown
+        (Fb([], [M("glm-4.5-air-q4_k_m", size: "60GB", tags: ["moe", "reasoning"])], Cpu, null).C).ShouldBeNull();   // MoE, active unknown
         var known = M("glm-4.5-air-q4_k_m", "106B total parameters, 12B active parameters", ["moe", "reasoning"], "60GB");
-        Assert.Equal("glm-4.5-air-q4_k_m", Fb([], [known], Cpu, null).C?.Name);
-        Assert.Null(Fb([], [M("qwen3-4b-instruct")], Cpu, null).C);    // too small
-        Assert.Null(Fb([], [M("llama-3.1-70b")], Cpu, null).C);         // dense, too slow from RAM
+        (Fb([], [known], Cpu, null).C?.Name).ShouldBe("glm-4.5-air-q4_k_m");
+        (Fb([], [M("qwen3-4b-instruct")], Cpu, null).C).ShouldBeNull();    // too small
+        (Fb([], [M("llama-3.1-70b")], Cpu, null).C).ShouldBeNull();         // dense, too slow from RAM
     }
 
-    public void TestFallbackSkipsLargeWeakModels()
+    [Fact]
+    public void FallbackSkipsLargeWeakModels()
     {
-        Assert.Null(Fb([], [M("pocket-35b", size: "20GB")], Cpu, null).C);
-        Assert.NotNull(Fb([], [M("pocket-35b-a3b-instruct", size: "20GB")], Cpu, null).C);
+        (Fb([], [M("pocket-35b", size: "20GB")], Cpu, null).C).ShouldBeNull();
+        (Fb([], [M("pocket-35b-a3b-instruct", size: "20GB")], Cpu, null).C).ShouldNotBeNull();
     }
 
-    public void TestFallbackIsNotTheMainModel()
+    [Fact]
+    public void FallbackIsNotTheMainModel()
     {
-        Assert.Null(Fb([], [M("llama-3.1-70b")], Gpu, "llama-3.1-70b").C);
-        Assert.NotNull(Fb([], [M("glm-4.5-air-106b-a12b", size: "60GB", tags: ["moe", "reasoning"])], Gpu, "glm-4.5-air").C);
+        (Fb([], [M("llama-3.1-70b")], Gpu, "llama-3.1-70b").C).ShouldBeNull();
+        (Fb([], [M("glm-4.5-air-106b-a12b", size: "60GB", tags: ["moe", "reasoning"])], Gpu, "glm-4.5-air").C).ShouldNotBeNull();
     }
 
-    public void TestNotesSayWhatIsMissing()
+    [Fact]
+    public void NotesSayWhatIsMissing()
     {
         var p = Plan([], [], [], Gpu);
-        Assert.Null(p.Main);
-        Assert.In("gallery_unavailable", p.Notes);
+        p.Main.ShouldBeNull();
+        p.Notes.ShouldContain("gallery_unavailable");
         p = Plan([], [M("llama-3.1-8b", "chat")], [], Gpu);
-        Assert.Equal("llama-3.1-8b", p.Main!.Name);
-        Assert.In("download_needed", p.Notes);
-        Assert.In("no_fallback", p.Notes);
+        p.Main!.Name.ShouldBe("llama-3.1-8b");
+        p.Notes.ShouldContain("download_needed");
+        p.Notes.ShouldContain("no_fallback");
     }
 }
 
 /// <summary>Ported from LargeFallback: a large fallback answers when the cloud fails; it may take GPU plus RAM.</summary>
-[UseCase("Large fallback: GPU left plus RAM, speed from the RAM share")]
 public sealed class LargeFallbackTests
 {
     const double MainGb = 23.1;
 
-    public void TestFallbackIsLargerThanTheMainModel()
+    [Fact]
+    public void FallbackIsLargerThanTheMainModel()
     {
         var g = new[] { M("small-moe-20b-a3b-instruct", size: "12GB"), M("big-moe-120b-a5b-instruct", size: "70GB") };
         var (fb, _) = Selection.FallbackOf([], [], Gpu, "qwen4-35b-a3b", gallery: g, mainGb: MainGb, mainParams: 35);
-        Assert.Equal("big-moe-120b-a5b-instruct", fb?.Name);
-        Assert.False(fb!.Installed);
-        Assert.Null(Selection.FallbackOf([], [], Gpu, "qwen4-35b-a3b", gallery: g[..1], mainGb: MainGb, mainParams: 35).Chosen);
+        (fb?.Name).ShouldBe("big-moe-120b-a5b-instruct");
+        fb!.Installed.ShouldBeFalse();
+        (Selection.FallbackOf([], [], Gpu, "qwen4-35b-a3b", gallery: g[..1], mainGb: MainGb, mainParams: 35).Chosen).ShouldBeNull();
     }
 
-    public void TestBudgetIsGpuLeftPlusRam()
+    [Fact]
+    public void BudgetIsGpuLeftPlusRam()
     {
-        Assert.Near(160.9, Memory.FallbackBudget(Gpu, MainGb));
-        Assert.Near(82.4, Memory.FallbackBudget(Cpu, 20));
-        Assert.Null(Selection.FallbackOf([], [], Gpu, "m", gallery: [M("huge-moe-400b-a17b-instruct", size: "220GB")], mainGb: MainGb).Chosen);
-        Assert.Equal("huge-moe-300b-a17b-instruct", Selection.FallbackOf([], [], Gpu, "m", gallery: [M("huge-moe-300b-a17b-instruct", size: "150GB")], mainGb: MainGb).Chosen?.Name);
+        (Memory.FallbackBudget(Gpu, MainGb)).ShouldBe(160.9, 0.051);
+        (Memory.FallbackBudget(Cpu, 20)).ShouldBe(82.4, 0.051);
+        (Selection.FallbackOf([], [], Gpu, "m", gallery: [M("huge-moe-400b-a17b-instruct", size: "220GB")], mainGb: MainGb).Chosen).ShouldBeNull();
+        (Selection.FallbackOf([], [], Gpu, "m", gallery: [M("huge-moe-300b-a17b-instruct", size: "150GB")], mainGb: MainGb).Chosen?.Name).ShouldBe("huge-moe-300b-a17b-instruct");
     }
 
-    public void TestSpeedDependsOnThePartInRam()
+    [Fact]
+    public void SpeedDependsOnThePartInRam()
     {
         var g = new[] { M("wide-moe-200b-a30b-instruct", size: "110GB") };
         var fb = Selection.FallbackOf([], [], Gpu, "m", gallery: g, mainGb: MainGb).Chosen;
-        Assert.True(fb!.TokS >= Memory.MinTokS, "tok/s");
+        (fb!.TokS >= Memory.MinTokS).ShouldBeTrue();
         var cpu256 = MachineTier.From([], 256);
-        Assert.Null(Selection.FallbackOf([], [], cpu256, "m", gallery: g, mainGb: MainGb).Chosen);
-        Assert.True(Memory.TokensPerSecond(10, new Placement(10, 0), Gpu) > 100);
+        (Selection.FallbackOf([], [], cpu256, "m", gallery: g, mainGb: MainGb).Chosen).ShouldBeNull();
+        (Memory.TokensPerSecond(10, new Placement(10, 0), Gpu) > 100).ShouldBeTrue();
     }
 
-    public void TestPlacementSplitsGpuAndRam()
+    [Fact]
+    public void PlacementSplitsGpuAndRam()
     {
-        Assert.Equal(new Placement(58.5, 136.2), Memory.Place(194.7, Gpu, MainGb));
-        Assert.Equal(new Placement(20, 0), Memory.Place(20, Gpu));
-        Assert.Equal(new Placement(0, 20), Memory.Place(20, Cpu));
+        (Memory.Place(194.7, Gpu, MainGb)).ShouldBe(new Placement(58.5, 136.2));
+        (Memory.Place(20, Gpu)).ShouldBe(new Placement(20, 0));
+        (Memory.Place(20, Cpu)).ShouldBe(new Placement(0, 20));
     }
 }
 
 /// <summary>Ported from RevertAndRating / ModelRules: ratings, margins, unknown is not unfit.</summary>
-[UseCase("Model rules: ratings, keep-or-switch margin, unknown is not unfit")]
 public sealed class ModelRulesTests
 {
     static readonly string[] Tags = CodeTags;
 
-    public void TestBadRatingExcludesOnlyForItsUseCaseSet()
+    [Fact]
+    public void BadRatingExcludesOnlyForItsUseCaseSet()
     {
-        var g = new[] { M("coder-32b", tags: Tags, size: "18GB"), M("coder-128b", tags: Tags, size: "70GB") };
+        var g = new[] { M("coder-32b", tags: Tags, size: "18GB"), M("coder-128b", tags: Tags, size: "64GB") };
         var r = Ratings.Create("r1", "coder-128b", "main", "bad", ["programming"], "admin", "2026-12-25T00:00:00Z");
-        Assert.Equal("coder-32b", Plan(["programming"], g, [], Gpu, ratings: [r]).Main!.Name);
-        Assert.Equal("coder-128b", Plan(["programming", "data"], g, [], Gpu, ratings: [r]).Main!.Name);
-        Assert.Equal("coder-128b", Plan(["programming"], g, [], Gpu).Main!.Name);
+        (Plan(["programming"], g, [], Gpu, ratings: [r]).Main!.Name).ShouldBe("coder-32b");
+        (Plan(["programming", "data"], g, [], Gpu, ratings: [r]).Main!.Name).ShouldBe("coder-128b");
+        (Plan(["programming"], g, [], Gpu).Main!.Name).ShouldBe("coder-128b");
     }
 
-    public void TestBadFallbackRatingExcludesTheFallback()
+    [Fact]
+    public void BadFallbackRatingExcludesTheFallback()
     {
         var g = new[] { M("coder-14b", tags: Tags, size: "9GB"), M("moe-130b-a5b-instruct", size: "75GB"), M("moe-110b-a5b-instruct", size: "65GB") };
-        Assert.Equal("moe-130b-a5b-instruct", Plan(["programming"], g, [], Gpu).Fallback?.Name);
+        (Plan(["programming"], g, [], Gpu).Fallback?.Name).ShouldBe("moe-130b-a5b-instruct");
         var r = Ratings.Create("r1", "moe-130b-a5b-instruct", "fallback", "bad", ["programming"], "admin", "2026-12-25T00:00:00Z");
-        Assert.Equal("moe-110b-a5b-instruct", Plan(["programming"], g, [], Gpu, ratings: [r]).Fallback?.Name);
+        (Plan(["programming"], g, [], Gpu, ratings: [r]).Fallback?.Name).ShouldBe("moe-110b-a5b-instruct");
     }
 
-    public void TestGoodRaisesTheMargin()
+    [Fact]
+    public void GoodRaisesTheMargin()
     {
-        var g = new[] { M("coder-32b", tags: Tags, size: "18GB"), M("coder-128b", tags: Tags, size: "70GB") };
+        var g = new[] { M("coder-32b", tags: Tags, size: "18GB"), M("coder-128b", tags: Tags, size: "64GB") };
         var act = new ActiveSetup("coder-32b", null);
-        Assert.Equal("coder-128b", Plan(["programming"], g, [M("coder-32b")], Gpu, act).Main!.Name);
+        (Plan(["programming"], g, [M("coder-32b")], Gpu, act).Main!.Name).ShouldBe("coder-128b");
         var r = Ratings.Create("r1", "coder-32b", "main", "good", ["programming"], "admin", "2026-12-25T00:00:00Z");
         var p = Plan(["programming"], g, [M("coder-32b")], Gpu, act, ratings: [r]);
-        Assert.Equal("coder-32b", p.Main!.Name);
-        Assert.In("keep_active", p.Notes);
+        p.Main!.Name.ShouldBe("coder-32b");
+        p.Notes.ShouldContain("keep_active");
     }
 
-    public void TestNewerRatingReplacesTheOlder()
+    [Fact]
+    public void NewerRatingReplacesTheOlder()
     {
         var a = Ratings.Create("1", "m", "main", "bad", ["legal"], "a", "t1");
         var b = Ratings.Create("2", "m", "main", "good", ["legal"], "a", "t2");
-        Assert.Seq(["good"], Ratings.Add(Ratings.Add([], a), b).Select(r => r.Verdict));
-        Assert.Throws<DomainException>(() => Ratings.Create("3", "m", "main", "meh", [], "a", "t"));
+        (Ratings.Add(Ratings.Add([], a), b).Select(r => r.Verdict)).ShouldBe(new[] { "good" });
+        Should.Throw<DomainException>(() => Ratings.Create("3", "m", "main", "meh", [], "a", "t"));
     }
 
-    public void TestSwitchNeedsAClearMargin()
+    [Fact]
+    public void SwitchNeedsAClearMargin()
     {
         var act = new ActiveSetup("coder-32b", null);
         var p = Plan(["programming"], [M("coder-32b", tags: Tags, size: "18GB"), M("coder-64b", tags: Tags, size: "36GB")], [M("coder-32b")], Gpu, act);
-        Assert.Equal("coder-32b", p.Main!.Name);
-        Assert.In("keep_active", p.Notes);
-        p = Plan(["programming"], [M("coder-32b", tags: Tags, size: "18GB"), M("coder-128b", tags: Tags, size: "70GB")], [M("coder-32b")], Gpu, act);
-        Assert.Equal("coder-128b", p.Main!.Name);
-        Assert.NotIn("keep_active", p.Notes);
-        Assert.True(p.Main.Margin >= Selection.SwitchMargin, "margin");
+        p.Main!.Name.ShouldBe("coder-32b");
+        p.Notes.ShouldContain("keep_active");
+        p = Plan(["programming"], [M("coder-32b", tags: Tags, size: "18GB"), M("coder-128b", tags: Tags, size: "64GB")], [M("coder-32b")], Gpu, act);
+        p.Main!.Name.ShouldBe("coder-128b");
+        p.Notes.ShouldNotContain("keep_active");
+        (p.Main.Margin >= Selection.SwitchMargin).ShouldBeTrue();
     }
 
-    public void TestInstalledIsOnlyATieBreaker()
+    [Fact]
+    public void InstalledIsOnlyATieBreaker()
     {
         var g = new[] { M("chat-8b-instruct", tags: ["instruction-tuned", "coding"]), M("coder-32b", tags: Tags) };
-        Assert.Equal("coder-32b", Selection.Rank(["programming"], g, Gpu, onDisk: ["chat-8b-instruct"])[0].Name);
+        (Selection.Rank(["programming"], g, Gpu, onDisk: ["chat-8b-instruct"])[0].Name).ShouldBe("coder-32b");
     }
 
-    public void TestInstalledModelThatDoesNotFitIsReplaced()
+    [Fact]
+    public void InstalledModelThatDoesNotFitIsReplaced()
     {
         var g = new[] { M("chat-70b-instruct", tags: ["instruction-tuned"], size: "40GB"), M("coder-8b", tags: ["coding", "function-calling"], size: "5GB") };
-        Assert.Equal("coder-8b", Plan(["programming"], g, [M("chat-70b-instruct"), M("coder-8b")], Gpu).Main!.Name);
+        (Plan(["programming"], g, [M("chat-70b-instruct"), M("coder-8b")], Gpu).Main!.Name).ShouldBe("coder-8b");
         // the running one without ability tags is unknown, not unfit: it stays without a clear margin
-        Assert.Equal("chat-70b-instruct", Plan(["programming"], g, [M("chat-70b-instruct")], Gpu, new ActiveSetup("chat-70b-instruct", null)).Main!.Name);
+        (Plan(["programming"], g, [M("chat-70b-instruct")], Gpu, new ActiveSetup("chat-70b-instruct", null)).Main!.Name).ShouldBe("chat-70b-instruct");
     }
 
-    public void TestNewerVersionWinsATie()
+    [Fact]
+    public void NewerVersionWinsATie()
     {
-        Assert.Equal("qwen4-32b", Selection.Rank([], [M("qwen3-32b", tags: ["instruction-tuned"], size: "18GB"), M("qwen4-32b", tags: ["instruction-tuned"], size: "18GB")], Gpu)[0].Name);
-        Assert.Equal("zzz-3-32b", Selection.Rank([], [M("aaa-2-32b", tags: ["instruction-tuned"], size: "18GB"), M("zzz-3-32b", tags: ["instruction-tuned"], size: "18GB")], Gpu)[0].Name);
+        (Selection.Rank([], [M("qwen3-32b", tags: ["instruction-tuned"], size: "18GB"), M("qwen4-32b", tags: ["instruction-tuned"], size: "18GB")], Gpu)[0].Name).ShouldBe("qwen4-32b");
+        (Selection.Rank([], [M("aaa-2-32b", tags: ["instruction-tuned"], size: "18GB"), M("zzz-3-32b", tags: ["instruction-tuned"], size: "18GB")], Gpu)[0].Name).ShouldBe("zzz-3-32b");
     }
 
-    public void TestCardClaimsOnlyBreakTies()
+    [Fact]
+    public void CardClaimsOnlyBreakTies()
     {
-        Assert.Equal(0, ModelReading.QualityScore(M("x", "Benchmark results below.")).Score);
+        (ModelReading.QualityScore(M("x", "Benchmark results below.")).Score).ShouldBe(0);
         var g = new[]
         {
             M("chat-32b-instruct", "state-of-the-art, outperforms everything", ["instruction-tuned", "coding"], "18GB"),
             M("coder-32b-instruct", tags: ["instruction-tuned", "coding", "function-calling", "reasoning"], size: "18GB"),
         };
-        Assert.Equal("coder-32b-instruct", Selection.Rank(["programming"], g, Gpu)[0].Name);
+        (Selection.Rank(["programming"], g, Gpu)[0].Name).ShouldBe("coder-32b-instruct");
     }
 
-    public void TestOtherGpuMemoryCountsAndVllmTakesItsShare()
+    [Fact]
+    public void OtherGpuMemoryCountsAndVllmTakesItsShare()
     {
         var t = MachineTier.From([new GpuReading(96 * 1024, 55 * 1024)], 246, ramUsedGb: 64, vramHeldGb: 52.8);
-        Assert.Near(2.2, t.VramOtherGb);
-        Assert.Near(132.8, t.RamUseGb);
-        Assert.Near(52.8, Memory.Footprint(M("qwen4-35b-a3b-fp8"), new ModelConfig("cuda13-vllm-fork", 0.55), t) ?? 0);
+        t.VramOtherGb.ShouldBe(2.2, 0.051);
+        t.RamUseGb.ShouldBe(132.8, 0.051);
+        (Memory.Footprint(M("qwen4-35b-a3b-fp8"), new ModelConfig("cuda13-vllm-fork", 0.55), t) ?? 0).ShouldBe(52.8, 0.051);
     }
 
-    public void TestGalleryNameIsMappedToTheRunningVariant()
+    [Fact]
+    public void GalleryNameIsMappedToTheRunningVariant()
     {
         var p = Plan(["programming"], [M("qwen4-35b-a3b", tags: ["coding", "function-calling"], size: "20GB")],
                      [M("qwen4-35b-a3b-nvfp4"), M("qwen4-35b-a3b-fp8")], Gpu, new ActiveSetup("qwen4-35b-a3b-fp8", null));
-        Assert.Equal("qwen4-35b-a3b-fp8", p.Main!.Name);
-        Assert.True(p.Main.Installed);
+        p.Main!.Name.ShouldBe("qwen4-35b-a3b-fp8");
+        p.Main.Installed.ShouldBeTrue();
     }
 
-    public void TestFallbackFollowsTheUseCases()
+    [Fact]
+    public void FallbackFollowsTheUseCases()
     {
         var g = new[] { M("talk-120b-a5b-instruct", size: "70GB"), M("agent-110b-a5b-instruct", size: "65GB", tags: ["function-calling"]) };
-        Assert.Equal("agent-110b-a5b-instruct", Selection.FallbackOf(["programming"], [], Gpu, "m", gallery: g, mainGb: 20).Chosen?.Name);
-        Assert.Equal("talk-120b-a5b-instruct", Selection.FallbackOf(["programming"], [], Gpu, "m", gallery: g[..1], mainGb: 20).Chosen?.Name);
+        (Selection.FallbackOf(["programming"], [], Gpu, "m", gallery: g, mainGb: 20).Chosen?.Name).ShouldBe("agent-110b-a5b-instruct");
+        (Selection.FallbackOf(["programming"], [], Gpu, "m", gallery: g[..1], mainGb: 20).Chosen?.Name).ShouldBe("talk-120b-a5b-instruct");
         var shortCtx = new[] { M("agent-110b-a5b-instruct", "32k context", ["function-calling"], "65GB") };
-        Assert.Null(Selection.FallbackOf(["programming"], [], Gpu, "m", gallery: shortCtx, mainGb: 20).Chosen);
+        (Selection.FallbackOf(["programming"], [], Gpu, "m", gallery: shortCtx, mainGb: 20).Chosen).ShouldBeNull();
     }
 
-    public void TestFallbackKeepsTheRunningOneWithoutAClearGain()
+    [Fact]
+    public void FallbackKeepsTheRunningOneWithoutAClearGain()
     {
         var g = new[] { M("moe-110b-a5b-instruct", size: "65GB"), M("moe-130b-a5b-instruct", size: "75GB") };
-        Assert.Equal("moe-110b-a5b-instruct", Selection.FallbackOf([], [], Gpu, "m", gallery: g, mainGb: 10, active: "moe-110b-a5b-instruct").Chosen?.Name);
-        Assert.Equal("moe-130b-a5b-instruct", Selection.FallbackOf([], [], Gpu, "m", gallery: g, mainGb: 10).Chosen?.Name);
+        (Selection.FallbackOf([], [], Gpu, "m", gallery: g, mainGb: 10, active: "moe-110b-a5b-instruct").Chosen?.Name).ShouldBe("moe-110b-a5b-instruct");
+        (Selection.FallbackOf([], [], Gpu, "m", gallery: g, mainGb: 10).Chosen?.Name).ShouldBe("moe-130b-a5b-instruct");
     }
 
-    public void TestOneOrTwoBitQuantsCountAsWeak()
+    [Fact]
+    public void OneOrTwoBitQuantsCountAsWeak()
     {
         var g = new[] { M("ling-3.0-flash-iq1", "124B parameters, 5.5B active", ["coding", "reasoning"], "40GB") };
-        Assert.Null(Selection.FallbackOf([], [], Gpu, "m", gallery: g, mainGb: 20).Chosen);
-        Assert.Equal("plain", ModelReading.QualityTier(M("big-moe-q2_k", tags: ["coding"])));
-        Assert.Equal("ability", ModelReading.QualityTier(M("qwen3-coder-q4_k_m", tags: ["coding"])));
+        (Selection.FallbackOf([], [], Gpu, "m", gallery: g, mainGb: 20).Chosen).ShouldBeNull();
+        (ModelReading.QualityTier(M("big-moe-q2_k", tags: ["coding"]))).ShouldBe("plain");
+        (ModelReading.QualityTier(M("qwen3-coder-q4_k_m", tags: ["coding"]))).ShouldBe("ability");
         var merge = new[]
         {
             M("ml-ms-etheris-123b", tags: ["merge", "instruction-tuned", "reasoning", "function-calling"], size: "60GB"),
             M("coder-32b-instruct", tags: ["instruction-tuned", "coding", "function-calling", "reasoning"], size: "18GB"),
         };
-        Assert.Equal("coder-32b-instruct", Selection.Rank(["programming"], merge, Gpu)[0].Name);
+        (Selection.Rank(["programming"], merge, Gpu)[0].Name).ShouldBe("coder-32b-instruct");
     }
 
-    public void TestRunningModelWithUnknownAbilitiesIsKept()
+    [Fact]
+    public void RunningModelWithUnknownAbilitiesIsKept()
     {
         var g = new[]
         {
@@ -298,49 +331,55 @@ public sealed class ModelRulesTests
         };
         string[] cats = ["programming", "legal", "medical"];
         var p = Plan(cats, g, [M("qwen4-35b-a3b-fp8")], Gpu, new ActiveSetup("qwen4-35b-a3b-fp8", null), onDisk: ["qwen4-35b-a3b-fp8"]);
-        Assert.Equal("qwen4-35b-a3b-fp8", p.Main!.Name);
-        Assert.True(p.Main.FitAssumed);
-        Assert.In("keep_active", p.Notes);
+        p.Main!.Name.ShouldBe("qwen4-35b-a3b-fp8");
+        p.Main.FitAssumed.ShouldBeTrue();
+        p.Notes.ShouldContain("keep_active");
     }
 
-    public void TestRunningModelThatShowsItIsUnfitIsReplaced()
+    [Fact]
+    public void RunningModelThatShowsItIsUnfitIsReplaced()
     {
         var g = new[] { M("big-70b-q2_k", tags: ["llm", "gguf"], size: "26GB"), M("coder-32b-instruct", tags: ["instruction-tuned", "coding", "function-calling", "reasoning"], size: "18GB") };
-        Assert.Equal("coder-32b-instruct", Plan(["programming"], g, [M("big-70b-q2_k")], Gpu, new ActiveSetup("big-70b-q2_k", null)).Main!.Name);
-        Assert.Equal("model card says: base model", ModelReading.UnfitReason(M("x-base", "This is the base model.")));
-        Assert.True(ModelReading.AbilitiesUnknown(M("qwen4-35b-a3b", tags: ["llm", "vision"])));
+        (Plan(["programming"], g, [M("big-70b-q2_k")], Gpu, new ActiveSetup("big-70b-q2_k", null)).Main!.Name).ShouldBe("coder-32b-instruct");
+        (ModelReading.UnfitReason(M("x-base", "This is the base model."))).ShouldBe("model card says: base model");
+        (ModelReading.AbilitiesUnknown(M("qwen4-35b-a3b", tags: ["llm", "vision"]))).ShouldBeTrue();
     }
 
-    public void TestRunningFallbackWithUnknownAbilitiesIsKept()
+    [Fact]
+    public void RunningFallbackWithUnknownAbilitiesIsKept()
     {
         var g = new[] { M("hy3-120b-a10b", tags: ["llm", "gguf", "mtp"], size: "65GB"), M("agent-130b-a10b-instruct", tags: ["function-calling"], size: "70GB") };
-        Assert.Equal("hy3-120b-a10b", Selection.FallbackOf(["programming"], [], Gpu, "m", gallery: g, mainGb: 10, active: "hy3-120b-a10b").Chosen?.Name);
-        Assert.Equal("agent-130b-a10b-instruct", Selection.FallbackOf(["programming"], [], Gpu, "m", gallery: g, mainGb: 10).Chosen?.Name);
+        (Selection.FallbackOf(["programming"], [], Gpu, "m", gallery: g, mainGb: 10, active: "hy3-120b-a10b").Chosen?.Name).ShouldBe("hy3-120b-a10b");
+        (Selection.FallbackOf(["programming"], [], Gpu, "m", gallery: g, mainGb: 10).Chosen?.Name).ShouldBe("agent-130b-a10b-instruct");
     }
 
-    public void TestSingleBackendIsReported()
+    [Fact]
+    public void SingleBackendIsReported()
     {
-        Assert.Equal("no_parallel", Selection.ParallelNote(new RuntimeSettings(true)));
-        Assert.Equal("no_parallel", Selection.ParallelNote(new RuntimeSettings(false, 1)));
-        Assert.Equal(null, Selection.ParallelNote(new RuntimeSettings(false, 0)));
+        (Selection.ParallelNote(new RuntimeSettings(true))).ShouldBe("no_parallel");
+        (Selection.ParallelNote(new RuntimeSettings(false, 1))).ShouldBe("no_parallel");
+        (Selection.ParallelNote(new RuntimeSettings(false, 0))).ShouldBeNull();
         var g = new[] { M("coder-32b", tags: ["coding"], size: "18GB"), M("moe-110b-a5b-instruct", size: "90GB") };
-        Assert.In("no_parallel", Plan([], g, [], Gpu, settings: new RuntimeSettings(true)).Notes);
+        (Plan([], g, [], Gpu, settings: new RuntimeSettings(true)).Notes).ShouldContain("no_parallel");
     }
 
-    public void TestBrokenToolProbeExcludesTheFallback()
+    [Fact]
+    public void BrokenToolProbeExcludesTheFallback()
     {
-        var g = new[] { M("coder-14b", tags: Tags, size: "9GB"), M("moe-130b-a5b-instruct", size: "75GB", tags: ["function-calling"]), M("moe-110b-a5b-instruct", size: "65GB", tags: ["function-calling"]) };
+        var g = new[] { M("coder-14b", tags: Tags, size: "9GB"), M("moe-130b-a5b-instruct", size: "75GB"), M("moe-110b-a5b-instruct", size: "65GB") };
+        (Plan(["programming"], g, [], Gpu).Fallback?.Name).ShouldBe("moe-130b-a5b-instruct");
         var p = Plan(["programming"], g, [], Gpu, probes: new Dictionary<string, string> { ["moe-130b-a5b-instruct"] = ToolProbe.Broken });
-        Assert.Equal("moe-110b-a5b-instruct", p.Fallback?.Name);
-        Assert.Equal(ToolProbe.Ok, ToolProbe.Judge(5, 5));
-        Assert.Equal(ToolProbe.Flaky, ToolProbe.Judge(3, 5));
-        Assert.Equal(ToolProbe.Broken, ToolProbe.Judge(2, 5));
+        (p.Fallback?.Name).ShouldBe("moe-110b-a5b-instruct");
+        (ToolProbe.Judge(5, 5)).ShouldBe(ToolProbe.Ok);
+        (ToolProbe.Judge(3, 5)).ShouldBe(ToolProbe.Flaky);
+        (ToolProbe.Judge(2, 5)).ShouldBe(ToolProbe.Broken);
     }
 
-    public void TestStatusBadges()
+    [Fact]
+    public void StatusBadges()
     {
         var act = new ActiveSetup("qwen4-35b-a3b-fp8", null);
-        Assert.Equal("active", Selection.RoleStatus("qwen4-35b-a3b", "main", act, null).Code);
-        Assert.Equal("proposed", Selection.RoleStatus("hy3", "fallback", act, null).Code);
+        (Selection.RoleStatus("qwen4-35b-a3b", "main", act, null).Code).ShouldBe("active");
+        (Selection.RoleStatus("hy3", "fallback", act, null).Code).ShouldBe("proposed");
     }
 }

@@ -118,6 +118,16 @@ public static class Capabilities
         return fits.Count == 0 ? 0 : Math.Round(fits.Average(), 3, MidpointRounding.ToEven);
     }
 
+    /// <summary>True when the merged evidence shows (has) at least one ability the selected use cases weigh besides
+    /// chat; without a selection true.</summary>
+    public static bool Shows(IReadOnlyDictionary<string, CapabilityEvidence> merged, IReadOnlyCollection<string> cats, Weights w)
+    {
+        var sel = cats.Where(w.Abilities.ContainsKey).ToList();
+        if (sel.Count == 0) return true;
+        return sel.SelectMany(uc => w.Abilities[uc]).Where(a => a.Key != Chat && a.Value > 0)
+                  .Any(a => merged.TryGetValue(a.Key, out var e) && e.Value == CapabilityValue.Has);
+    }
+
     /// <summary>The use case's leading ability (the highest weight, chat aside).</summary>
     public static string? Leading(string useCase, Weights w)
         => w.Abilities.TryGetValue(useCase, out var a)
