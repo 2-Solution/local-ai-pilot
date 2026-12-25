@@ -35,6 +35,16 @@ public sealed class ScenarioHarness
     public IReadOnlyList<GalleryModel> Gallery { get; private set; } = [];
     public BenchmarkBook? Book { get; private set; }
     public IReadOnlyList<BenchmarkRowData> Rows { get; private set; } = [];
+    /// <summary>The refreshed snapshot (the comparison builds held-out books from it).</summary>
+    public SnapshotData? Snapshot { get; private set; }
+
+    /// <summary>This harness with another benchmark book for LocalAiPilot (the reference is unchanged).</summary>
+    public ScenarioHarness WithBook(BenchmarkBook? book)
+    {
+        var c = (ScenarioHarness)MemberwiseClone();
+        c.Book = book;
+        return c;
+    }
     public string Today { get; } = "2026-12-25";
 
     /// <summary>Loads the recorded data through the real sources (connectors, refresh, loader), offline.</summary>
@@ -99,6 +109,7 @@ public sealed class ScenarioHarness
         var snapshot = await ports.Store.LoadSnapshotAsync(ct);
         h.Book = Loader.Book(snapshot, weights ?? Weights.Default);
         h.Rows = [.. snapshot!.Sources.SelectMany(s => s.Rows)];
+        h.Snapshot = snapshot;
         return h;
     }
 
@@ -135,10 +146,15 @@ public sealed class ScenarioHarness
 
     /// <summary>The reference score of a catalog entry for the use cases: the mean percentile over their reference
     /// leaderboards (exact model, any of its names); null when no leaderboard knows it.</summary>
-    public double? Reference(GalleryModel m, IReadOnlyList<string> cats)
+    public double? Reference(GalleryModel m, IReadOnlyList<string> cats) => Reference(m, cats, null);
+
+    /// <summary>The reference score over only the leaderboards `keep` admits (leave-one-source-out); null when none of
+    /// them knows the model.</summary>
+    public double? Reference(GalleryModel m, IReadOnlyList<string> cats, Func<string, bool>? keep)
     {
         var p = Percentiles();
-        var lists = (cats.Count == 0 ? ["general"] : cats).Select(c => References.GetValueOrDefault(c) ?? References["general"]).ToList();
+        var lists = (cats.Count == 0 ? ["general"] : cats).Select(c => References.GetValueOrDefault(c) ?? References["general"])
+                                                           .Select(l => keep is null ? l : [.. l.Where(keep)]).ToList();
         var perCase = new List<double>();
         foreach (var benches in lists)
         {
@@ -152,7 +168,7 @@ public sealed class ScenarioHarness
         return perCase.Count == 0 ? null : Math.Round(perCase.Average(), 1);
     }
 
-    static double BytesPerParam(string name)
+    public static double BytesPerParam(string name)
     {
         var n = name.ToLowerInvariant();
         if (n.Contains("bf16") || n.Contains("f16")) return 2.0;
@@ -197,15 +213,36 @@ public sealed class ScenarioHarness
     {
         var total = ModelReading.SizeParams(m.Name, m.Description);
         if (total is null) return null;
-        var active = ActiveOf(m, total.Value) ?? total.Value;
-        var bpp = BytesPerParam(m.Name);
+        return FitMarginOf(total.Value, ActiveOf(m, total.Value), BytesPerParam(m.Name), p, split);
+    }
+
+    /// <summary>The reference's fit rule for a model given by its size, active parameters and bytes per parameter (the
+    /// comparison applies it to the other tools' picks).</summary>
+    public static double FitMarginOf(double total, double? activeB, double bpp, Profile p, bool split = true)
+    {
+        var active = activeB ?? total;
         var onGpu = p.Gpus.Count > 0;
-        var need = total.Value * bpp * 1.15;
+        var need = total * bpp * 1.15;
         var gpu = onGpu ? p.Gpus.Sum(g => g.VramGb) * 0.9 : 0;
         var budget = onGpu && !split ? gpu : gpu + p.RamGb * 0.75;
         var ramShare = need <= gpu ? 0 : onGpu ? (split ? (need - gpu) / need : 0) : 1;
         var secondsPerToken = active * bpp * ((1 - ramShare) / (onGpu ? p.Gpus.Min(g => g.BwGbs) : p.RamBwGbs) + ramShare / p.RamBwGbs) / 0.7;
         return Math.Min(budget / need, 1 / secondsPerToken / 5);
+    }
+
+    /// <summary>The reference's decode speed in tok/s for a model on a profile (the bandwidth rule above).</summary>
+    public static double RefTokS(double total, double? activeB, double bpp, Profile p, bool split = true)
+        => FitMarginOf(total, activeB, bpp, p with { RamGb = 1e9 }, split) * 5;   // memory unlimited: the speed term decides
+
+    /// <summary>The reference's reading of the active parameters from a name or card ('-A3B', 'NB active').</summary>
+    public static double? ActiveFromText(string text, double total)
+    {
+        if (RefActive.Match(text) is { Success: true } x)
+        {
+            var v = double.Parse(x.Groups[1].Success ? x.Groups[1].Value : x.Groups[2].Value, CultureInfo.InvariantCulture);
+            if (v > 0 && v < total) return v;
+        }
+        return null;
     }
 
     // --- one scenario --------------------------------------------------------------------------------------------------

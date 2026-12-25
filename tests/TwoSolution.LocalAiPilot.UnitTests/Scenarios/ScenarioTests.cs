@@ -48,8 +48,8 @@ public sealed class ScenarioTests
                 if (parts.Length == 2 && File.Exists(f))
                     stages.Add((parts[1].Trim(), System.Text.Json.JsonSerializer.Deserialize<List<ScenarioHarness.Outcome>>(await File.ReadAllTextAsync(f, ct), Json)!));
             }
-            stages.Add(("shipped defaults, GPU + RAM reference (as rounds 5-6)", splitOutcomes));
-            stages.Add(("shipped defaults, GPU-only reference (as rounds 1-4)", outcomes));
+            stages.Add(("+ speed floor 50 %, GPU + RAM reference (as rounds 5-6)", splitOutcomes));
+            stages.Add(("+ speed floor 50 %, GPU-only reference (as rounds 1-4)", outcomes));
             var fixesFile = Path.Combine(dir, "scenario-fixes.md");
             var fixes = File.Exists(fixesFile) ? await File.ReadAllTextAsync(fixesFile, ct) : "None yet.";
             await File.WriteAllTextAsync(Path.GetFullPath(report, FakeHttp.Repo()), ScenarioHarness.Report(stages, fixes, h.Book, h.OverruledClaims(weights), MeasurementSet.Rows), ct);
