@@ -102,8 +102,9 @@ The proposal is computed in ten steps (details and every number in [ADR 0002](do
    expert of a MoE is resident; only attention layers hold a KV cache (hybrid linear-attention/Mamba models need far
    less), MLA keeps one small latent per layer, sliding-window layers are capped at the window; vision projectors and
    MTP heads add memory. A tight model is tried with a q8_0 KV cache and a smaller context (down to 8k) before a weaker
-   one is chosen; a main model that still does not fit the GPU may spill into RAM if it stays fast enough (the result
-   names the split and the load settings). The fallback may use the whole GPU and RAM; one that fits only with the main
+   one is chosen; a main model may spill into RAM only if it stays fast enough *and* no model fully on the GPU comes
+   within the switch margin of it (the result names the split and the load settings). vLLM/transformers entries
+   without a quantization label are sized as BF16 and never spill. The fallback may use the whole GPU and RAM; one that fits only with the main
    model unloaded is marked `unloads_main` ([ADR 0016](docs/adr/0016-memory-rules-and-variants.md)).
 4. **Speed.** Tokens per second follow the bytes a token reads over the memory bandwidth: the active weights (a MoE
    reads only its picked experts, attention and shared parts) plus the KV cache, with experts that do not fit the GPU
@@ -123,7 +124,8 @@ The proposal is computed in ten steps (details and every number in [ADR 0002](do
 9. **Pareto.** A model that another one beats on quality, speed and memory together is dropped.
 10. **Keep or switch.** What runs stays unless a candidate is better by at least 10 points (20 if you rated the running
     one "good"). A gain that rests only on estimates never switches away on its own. When the decision is **close**
-    (other candidates within 5 points that differ clearly in speed, quality, GPU vs RAM, context or size), the proposal
+    (other candidates within 3 points that are materially better on one axis: at least 1.5× faster while the
+    recommendation runs below 20 tok/s, or at least 10 quality points), the proposal
     says `close_call` and offers up to three labelled variants - e.g. *fastest*, *balanced*, *most accurate* - with
     their numbers and trade-offs; the recommendation stays marked, you pick one. A clear decision has no variants.
 
@@ -478,7 +480,11 @@ restart, shown by `GET /api/v1/settings/weights`, every default listed in
   `UnknownToolsPenalty` 5, `CuratedCapabilityBonus` 5, `VendorCapabilityWeight` 0.3 (a vendor's claim of an ability
   counts 0.5 + 0.5 × this), `UnknownAbilityPenalty` 0.5 (an unknown ability counts 0.25 × (1 − this)).
 - `Quantization` — the quality penalty per quantization (Q4_K_M 0.05, Q8_0 0.01, IQ2 0.35, ...).
-- `Ranking` — `SwitchMargin` 10, `GoodMargin` 10, `MinTokPerSec` 5, `SoftSpeedTokPerSec` 8.
+- `Ranking` — `SwitchMargin` 10, `GoodMargin` 10, `MinTokPerSec` 5, `SoftSpeedTokPerSec` 8; memory rules
+  ([ADR 0016](docs/adr/0016-memory-rules-and-variants.md)): `MainMayUseRam` true, `RamSpillPenalty` 0,
+  `FallbackMayUnloadMain` true, `FallbackUnloadPenalty` 5, `KvCacheQ8` true, `MinContextTokens` 8192 (fine-tune discount: `Signals:DerivativeDiscount` 0.15);
+  close calls: `CloseCallMargin` 3, `MaxVariants` 3, `CloseCallSpeedRatio` 1.5, `CloseCallComfortTokPerSec` 20,
+  `CloseCallQualityGap` 10, `CloseCallSizeRatio` 1.5.
 - `Anchors` (eci, lmarena_overall, aa_intelligence_index) and `FrozenCaps` (lmarena 82, bfcl 78).
 - `Consensus` — the cross-source consensus check ([ADR 0012](docs/adr/0012-consensus-check.md)). A value counts as an
   error of its source only when it is **fundamentally wrong, not merely different**: at least `MinSources` (3) other
