@@ -19,6 +19,10 @@ public static class Capabilities
     public const string Chat = UseCaseCatalog.General;
     public const double BfclToolsMin = 50;   // a BFCL value on the common scale from which tools count as shown
     public const int LongContext = 32768;
+    /// <summary>The share of a shown ability an unknown one starts from, before UnknownAbilityPenalty: models whose
+    /// catalog entry says nothing about an ability have it far less often than not (aipc's original fit counted only
+    /// what shows).</summary>
+    public const double UnknownPrior = 0.25;
 
     public static int Rank(string origin) => origin switch
     {
@@ -78,10 +82,12 @@ public static class Capabilities
                                                    .ThenBy(e => e.Value == CapabilityValue.Has ? 0 : e.Value == CapabilityValue.Absent ? 1 : 2).First());
 
     /// <summary>How much an ability counts: shown by own, independent or curated evidence 1.0, by the name 0.8, only by
-    /// the vendor's description 0.5 + 0.5 x VendorCapabilityWeight, unknown 1 - UnknownAbilityPenalty, absent 0.</summary>
+    /// the vendor's description 0.5 + 0.5 x VendorCapabilityWeight, unknown UnknownPrior x (1 - UnknownAbilityPenalty)
+    /// (default 0.125: a model that does not say it can do something is not excluded, but it does not count as if it
+    /// could either), absent 0.</summary>
     public static double Credit(CapabilityEvidence? e, SignalWeights s)
     {
-        if (e is null || e.Value == CapabilityValue.Unknown) return 1 - s.UnknownAbilityPenalty;
+        if (e is null || e.Value == CapabilityValue.Unknown) return UnknownPrior * (1 - s.UnknownAbilityPenalty);
         if (e.Value == CapabilityValue.Absent) return 0;
         return e.Origin switch
         {
