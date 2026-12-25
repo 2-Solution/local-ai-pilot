@@ -2,7 +2,15 @@ namespace TwoSolution.LocalAiPilot.Abstractions.Contracts;
 
 public sealed record SelectionRequest(IReadOnlyList<string>? Selected);
 
-public sealed record ApplyRequest(string? Main, string? Fallback, string? Who, string? ProposalId = null);
+/// <summary>Where the main model may sit (`auto` | `gpu` | `ram`) and the most memory the models may take, per request
+/// (ADR 0016); a null field takes the configured default (sections Selection and Resources).</summary>
+public sealed record ConstraintsRequest(string? Placement = null, double? GpuGb = null, double? RamGb = null, IReadOnlyList<int>? Gpus = null)
+{
+    public bool IsEmpty => Placement is null && GpuGb is null && RamGb is null && Gpus is null;
+}
+
+/// <summary>POST /apply: a proposal (by its id, made with the same `constraints`) or a model pair.</summary>
+public sealed record ApplyRequest(string? Main, string? Fallback, string? Who, string? ProposalId = null, ConstraintsRequest? Constraints = null);
 
 public sealed record WhoRequest(string? Who);
 

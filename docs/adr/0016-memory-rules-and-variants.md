@@ -69,3 +69,19 @@ material gain - `CloseCallSpeedRatio` 1.5x faster while the recommendation is be
 alone. vLLM, transformers and SGLang entries without a quantization label are sized as BF16 and never spill (bug found
 in the review). Result like-for-like with round 4: 5 gross outliers (round 4: 7), top-3/top-5 123/133 (117/129), 16
 close calls of 180, 37 main models with a RAM part.
+
+## Placement filter and resource limits (operator, 25.12.2026)
+
+- **`Selection:Placement`** `auto` (default) | `gpu` | `ram`, overridable per request (`placement=`). It applies to
+  the main model: `auto` follows the rules above, `gpu` keeps it fully on the GPU (no RAM spill; a machine without GPU
+  has no candidate), `ram` treats the machine as one without GPU (the RAM's bandwidth), so the GPU stays free. The
+  fallback keeps the whole-GPU-plus-RAM rule, except with `ram`, where it is RAM-only too.
+- **`Resources: { GpuGb, RamGb, Gpus }`** (null = all), overridable per request (`gpu_gb=`, `ram_gb=`, `gpus=0,1`) on
+  the proposal, the findings/check and apply. A limit caps the machine (`MachineTier.Within`) before anything is
+  chosen, so every budget sees it - main, fallback (the whole *allowed* GPU and RAM), placement, speed, tight memory,
+  variants, placement filter. A limit above the machine is clamped to it; `Gpus` drops the GPUs not listed by index.
+- **Never relaxed silently:** when nothing fits the plan carries `no_candidate` plus `no_candidate_for_placement` (a
+  placement other than `auto`) or `no_candidate_within_limits`. The response echoes the effective limits
+  (`limits`: placement, the values asked for, the GPU memory and RAM the models may take, clamped flags).
+- A null request field takes the configured default; "all" with a configured default limit means leaving the default
+  empty. The scenario harness runs with `auto` and without limits.

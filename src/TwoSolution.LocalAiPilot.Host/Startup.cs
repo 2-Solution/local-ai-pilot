@@ -54,9 +54,12 @@ public sealed class Startup(IConfiguration configuration)
             var host = sp.GetRequiredService<IOptions<HostActionsOptions>>().Value;
             var api = sp.GetRequiredService<IOptions<ApiOptions>>().Value;
             var weights = sp.GetRequiredService<Current<WeightsSettings>>();
+            var selection = sp.GetRequiredService<Current<SelectionOptions>>();
+            var resources = sp.GetRequiredService<Current<ResourcesOptions>>();
             return new PilotPorts(sp.GetRequiredService<IInferenceSystem>(), Adapters.HostActions(host, api.Key, Outbound.Handler(sp, Outbound.HostActions)),
                                   sp.GetRequiredService<IStateStore>(), sp.GetRequiredService<ISourceRegistry>(),
-                                  Adapters.Clock(), Adapters.Ids(), () => weights.Value);
+                                  Adapters.Clock(), Adapters.Ids(), () => weights.Value,
+                                  () => new ConstraintsRequest(selection.Value.Placement, resources.Value.GpuGb, resources.Value.RamGb, resources.Value.Gpus));
         });
         services.AddSingleton(sp => new StatusUseCase(sp.GetRequiredService<PilotPorts>(), Version));
         foreach (var t in new[]

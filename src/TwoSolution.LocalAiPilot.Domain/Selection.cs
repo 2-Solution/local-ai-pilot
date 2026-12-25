@@ -46,6 +46,8 @@ public sealed record Plan(Candidate? Main, Candidate? Fallback, IReadOnlyList<st
     /// <summary>The choices of a close call for the main model (ADR 0016); empty when the decision is clear.</summary>
     public IReadOnlyList<Variant> Variants { get; init; } = [];
     public bool CloseCall => Variants.Count > 1;
+    /// <summary>The machine the plan was made for: the resource limits and the placement applied (ADR 0016).</summary>
+    public MachineTier? Effective { get; init; }
 }
 
 /// <summary>The input of a plan.</summary>
@@ -57,6 +59,12 @@ public sealed record PlanInput(
     IReadOnlyDictionary<string, string>? ToolProbes = null, Weights? Weights = null)
 {
     public Weights W => Weights ?? Domain.Weights.Default;
+    /// <summary>Where the main model may sit (ADR 0016).</summary>
+    public PlacementMode Placement { get; init; } = PlacementMode.Auto;
+    /// <summary>The most GPU memory and RAM the models may take (null = all).</summary>
+    public ResourceLimits? Limits { get; init; }
+    /// <summary>The machine within the limits, for the placement.</summary>
+    public MachineTier EffectiveTier => Tier.Within(Limits).For(Placement);
 }
 
 /// <summary>The selection rules (ADR 0002 steps 2-4 and 9): hard filters (positively unfit, too small a context, does
@@ -130,9 +138,11 @@ public static class Selection
     /// <summary>Main model candidates, best first.</summary>
     public static IReadOnlyList<Candidate> Rank(IReadOnlyList<string> cats, IReadOnlyList<GalleryModel> gallery, MachineTier t,
         ScoringContext? ctx = null, IReadOnlyList<string>? exclude = null, IReadOnlyList<string>? onDisk = null, string? active = null,
-        IReadOnlyDictionary<string, ModelConfig>? configs = null, IReadOnlyList<string>? trusted = null, IReadOnlyList<string>? avoid = null)
+        IReadOnlyDictionary<string, ModelConfig>? configs = null, IReadOnlyList<string>? trusted = null, IReadOnlyList<string>? avoid = null,
+        PlacementMode placement = PlacementMode.Auto)
     {
         ctx ??= ScoringContext.Heuristic(cats);
+        if (placement == PlacementMode.Gpu && t.Gpus == 0) return [];      // fully on the GPU: a machine without one has no candidate
         exclude ??= []; avoid ??= []; trusted ??= [];
         var have = (onDisk ?? []).Where(n => !string.IsNullOrEmpty(n)).ToList();
         var outp = new List<Candidate>();
@@ -146,7 +156,7 @@ public static class Selection
             if (seen.Contains(name) || exclude.Contains(name) || avoid.Any(a => ModelReading.SameModel(name, a) || ModelReading.SameModel(gname, a))) continue;
             var cfg = configs is not null && configs.TryGetValue(name, out var c) ? c : null;
             var rk = ctx.W.Ranking;
-            var fit = Memory.MainFit(m, t, cfg, rk.MainMayUseRam, rk.MinContextTokens, rk.KvCacheQ8);
+            var fit = Memory.MainFit(m, t, cfg, rk.MainMayUseRam && placement != PlacementMode.Gpu, rk.MinContextTokens, rk.KvCacheQ8);
             var (size, ok) = (fit.Gb, fit.Fits);
             if (!ok) continue;
             // a download whose size nothing tells cannot be shown to fit: never proposed (the scenario comparison found
@@ -327,7 +337,7 @@ public static class Selection
     public static Plan Propose(PlanInput i, IReadOnlyList<string>? cloudModels = null)
     {
         var cats = i.UseCases;
-        var t = i.Tier;
+        var t = i.EffectiveTier;
         var notes = new List<string>();
         var active = i.Active ?? new ActiveSetup(null, null);
         var v = Ratings.For(i.W.Signals.RatingVeto ? i.Ratings : (i.Ratings ?? []).Where(r => r.Verdict != "bad").ToList(), cats);
@@ -337,7 +347,7 @@ public static class Selection
         var am = active.Main;
         // without a catalog the installed models are the catalog (unknown is not unfit)
         var catalog = i.Gallery.Count > 0 ? i.Gallery : i.Installed;
-        var cands = Rank(cats, catalog, t, ctx, i.Exclude, onDisk, am, i.Configs, am is null ? [] : [am], v["main"].Bad);
+        var cands = Rank(cats, catalog, t, ctx, i.Exclude, onDisk, am, i.Configs, am is null ? [] : [am], v["main"].Bad, i.Placement);
         var fits = cands.Where(c => c.ShowsUseCase || cats.Count == 0 || !c.Score.EstimateOnly).ToList();
         var @base = fits.FirstOrDefault(c => ModelReading.SameModel(c.Name, am)) ?? fits.FirstOrDefault(c => c.Installed);
         var (main, kept, estOnly) = KeepOrSwitch(cands, @base, rk.SwitchMargin + (@base is not null && v["main"].IsGood(@base.Name) ? rk.GoodMargin : 0), ctx.BenchmarkMode);
@@ -345,6 +355,9 @@ public static class Selection
         if (estOnly) notes.Add("estimate_only_kept");
         if (i.Gallery.Count == 0) notes.Add("gallery_unavailable");
         if (main is null) notes.Add("no_candidate");
+        // a restriction never relaxes silently: when nothing fits, the reason says which one (ADR 0016)
+        if (main is null && i.Placement != PlacementMode.Auto) notes.Add("no_candidate_for_placement");
+        else if (main is null && Limited(i.Tier, i.Limits)) notes.Add("no_candidate_within_limits");
         var variants = Variants.Of(main, cands, rk);
         if (variants.Count > 1) notes.Add("close_call");
         var mainGb = main?.SizeGb ?? 0;
@@ -372,8 +385,12 @@ public static class Selection
         if (runningFb is not null && !ModelReading.SameModel(runningFb.Name, active.Fallback)) runningFb = null;
         return new Plan(main, fb, notes, rk.FallbackMayUnloadMain ? Memory.FallbackBudget(t) : Memory.FallbackBudget(t, mainGpu, mainRam), runningMain, runningFb,
                         MemoryGraphic.Rows(t, main?.Placement, fb?.Placement), ctx.BenchmarkMode)
-        { Variants = [.. variants.Select(v => v.Recommended && main is not null ? v with { Candidate = main } : v)] };
+        { Effective = t, Variants = [.. variants.Select(v => v.Recommended && main is not null ? v with { Candidate = main } : v)] };
     }
+
+    /// <summary>True when a resource limit takes something away from what the machine has.</summary>
+    public static bool Limited(MachineTier t, ResourceLimits? l)
+        => l is not null && ((l.GpuGb is { } g && t.Gpus > 0 && g < t.GpuFree) || (l.RamGb is { } r && r < t.RamUseGb));
 
     /// <summary>The fallback the routed chain really uses: its last failover target that is no cloud model.</summary>
     public static string? ChainFallback(ModelConfig? chain, IReadOnlyList<string> cloudModels)

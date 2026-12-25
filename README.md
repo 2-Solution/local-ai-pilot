@@ -195,7 +195,7 @@ returned or logged.
 | recommendation | `GET /api/v1/usecases` | the use cases and the abilities each needs |
 | | `PUT /api/v1/selection` | select use cases `{"selected": ["programming", "legal"]}` |
 | | `GET /api/v1/state` | selection, applied setup, waiting switch, ratings, probe results |
-| | `GET /api/v1/proposal` | main + fallback with signals, comparison with what runs, memory graphic, `proposal_id`; on a close call `plan.close_call` and `plan.variants` (label, recommended, numbers, trade-offs) |
+| | `GET /api/v1/proposal` | main + fallback with signals, comparison with what runs, memory graphic, `proposal_id`; on a close call `plan.close_call` and `plan.variants` (label, recommended, numbers, trade-offs). Optional `placement=auto\|gpu\|ram`, `gpu_gb=`, `ram_gb=`, `gpus=0,1` (also on `/findings`, `/check` and as `constraints` in `/apply`); `limits` echoes the effective values; nothing fits: note `no_candidate_for_placement` / `no_candidate_within_limits` |
 | switch | `POST /api/v1/apply` | `{"main", "fallback", "who", "proposal_id"}` → 202; 409 `proposal_changed`; 503 `localai_not_connected` / `host_actions_not_configured` |
 | | `POST /api/v1/revert` | back to the previous setup |
 | | `POST /api/v1/cancel` | cancel a waiting switch |
@@ -480,6 +480,11 @@ restart, shown by `GET /api/v1/settings/weights`, every default listed in
   `UnknownToolsPenalty` 5, `CuratedCapabilityBonus` 5, `VendorCapabilityWeight` 0.3 (a vendor's claim of an ability
   counts 0.5 + 0.5 × this), `UnknownAbilityPenalty` 0.5 (an unknown ability counts 0.25 × (1 − this)).
 - `Quantization` — the quality penalty per quantization (Q4_K_M 0.05, Q8_0 0.01, IQ2 0.35, ...).
+- `Selection:Placement` — `auto` (default; the main model on the GPU and, by the memory rules, RAM), `gpu` (fully on the
+  GPU), `ram` (RAM only, the GPU left free; the fallback then RAM-only too). `Resources` — `GpuGb`, `RamGb` (null = all;
+  above the machine clamped), `Gpus` (GPU indexes, null = all): the most the models may take, every budget included.
+  Both can be overridden per request ([ADR 0016](docs/adr/0016-memory-rules-and-variants.md)); nothing is relaxed
+  silently.
 - `Ranking` — `SwitchMargin` 10, `GoodMargin` 10, `MinTokPerSec` 5, `SoftSpeedTokPerSec` 8; memory rules
   ([ADR 0016](docs/adr/0016-memory-rules-and-variants.md)): `MainMayUseRam` true, `RamSpillPenalty` 0,
   `FallbackMayUnloadMain` true, `FallbackUnloadPenalty` 5, `KvCacheQ8` true, `MinContextTokens` 8192 (fine-tune discount: `Signals:DerivativeDiscount` 0.15);

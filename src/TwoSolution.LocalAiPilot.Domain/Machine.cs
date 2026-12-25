@@ -9,6 +9,16 @@ public sealed record GpuReading(double MemTotalMb, double MemUsedMb = 0, string 
 public sealed record ModelConfig(string Backend = "", double? GpuMemoryUtilization = null, int? ContextSize = null,
                                  IReadOnlyList<string>? FailoverTargets = null, double? KvBytes = null);
 
+/// <summary>Where the main model may sit (ADR 0016): `Auto` GPU and, by the memory rules, RAM; `Gpu` fully on the GPU;
+/// `Ram` in RAM only, the GPU left free (the fallback then sits in RAM too).</summary>
+public enum PlacementMode { Auto, Gpu, Ram }
+
+/// <summary>The most memory the models may take (null = all the machine has); a limit above the machine is clamped.</summary>
+public sealed record ResourceLimits(double? GpuGb = null, double? RamGb = null)
+{
+    public static readonly ResourceLimits None = new();
+}
+
 /// <summary>Where a model sits: GB on the GPU and GB in RAM.</summary>
 public sealed record Placement(double GpuGb, double RamGb);
 
@@ -33,8 +43,27 @@ public sealed record MachineTier(int Gpus, double VramGb, double VramOtherGb, do
                    bws.Count > 0 ? bws.Min() : null, ramBwGbs is > 0 ? ramBwGbs : null);
     }
 
-    /// <summary>The GPU memory the language models may take: GpuUse of it minus what other processes hold.</summary>
-    public double GpuFree => Gpus > 0 ? Math.Max(0, VramGb * GpuUse - VramOtherGb) : 0;
+    /// <summary>A resource limit on the GPU memory the models may take (null = no limit).</summary>
+    public double? GpuCapGb { get; init; }
+
+    /// <summary>The GPU memory the language models may take: GpuUse of it minus what other processes hold, at most the
+    /// resource limit.</summary>
+    public double GpuFree => Gpus > 0 ? Math.Min(Math.Max(0, VramGb * GpuUse - VramOtherGb), GpuCapGb ?? double.MaxValue) : 0;
+
+    /// <summary>This machine within resource limits (ADR 0016): every budget - main, fallback, placement, speed - then
+    /// sees at most `GpuGb` of GPU memory and `RamGb` of RAM; a limit above the machine changes nothing.</summary>
+    public MachineTier Within(ResourceLimits? l)
+    {
+        if (l is null) return this;
+        var t = this;
+        if (l.GpuGb is { } g && Gpus > 0) t = t with { GpuCapGb = Math.Min(g, GpuCapGb ?? double.MaxValue) };
+        if (l.RamGb is { } r) t = t with { RamUseGb = R1(Math.Min(r, RamUseGb)) };
+        return t;
+    }
+
+    /// <summary>The machine the main model is chosen for: with `Ram` a machine without GPU (the RAM's bandwidth).</summary>
+    public MachineTier For(PlacementMode p)
+        => p == PlacementMode.Ram ? this with { Gpus = 0, VramGb = 0, VramOtherGb = 0, VramHeldGb = 0, GpuBwGbs = null, GpuCapGb = null } : this;
 
     static double R1(double v) => Math.Round(v, 1, MidpointRounding.ToEven);
 }

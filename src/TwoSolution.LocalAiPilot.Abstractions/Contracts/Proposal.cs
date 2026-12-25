@@ -3,9 +3,18 @@ namespace TwoSolution.LocalAiPilot.Abstractions.Contracts;
 /// <summary>GET /api/proposal (docs/api.md).</summary>
 public sealed record ProposalData(
     IReadOnlyList<string> Usecases, string UsecaseKey, string ProposalId, ActiveData Active, HardwareData Hardware, PlanData Plan,
-    CompareData Compare, StateData State, CatalogStatus Catalog, SnapshotSummary Snapshot);
+    CompareData Compare, StateData State, CatalogStatus Catalog, SnapshotSummary Snapshot)
+{
+    /// <summary>The placement and resource limits the proposal was made with (ADR 0016).</summary>
+    public LimitsData? Limits { get; init; }
+}
 
 public sealed record ActiveData(string? Main, string? Fallback);
+
+/// <summary>The constraints a proposal was made with (ADR 0016): the placement, the limits asked for (null = all), the
+/// GPUs used, and the effective memory the models may take - a limit above the machine clamped to it.</summary>
+public sealed record LimitsData(string Placement, double? RequestedGpuGb, double? RequestedRamGb, IReadOnlyList<int>? Gpus,
+                                double GpuGb, double RamGb, bool GpuClamped, bool RamClamped);
 
 public sealed record HardwareData(int Gpus, double VramGb, double VramOtherGb, double? RamGb, double RamOtherGb, double RamUseGb,
                                   double Headroom, double VramHeldGb, double? GpuBwGbs, double? RamBwGbs, double GpuFreeGb);

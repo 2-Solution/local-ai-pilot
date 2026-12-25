@@ -30,7 +30,8 @@ public sealed class ApplyUseCase(PilotPorts ports, ILogger<ApplyUseCase>? log = 
 
     async Task<Outcome<PendingData>> QueueAsync(ApplyRequest req, bool revert, CancellationToken ct)
     {
-        var proposal = await new ProposeUseCase(ports).ComputeAsync(ct);
+        if (Constraints.Invalid(req.Constraints) is { } bad) return Outcome<PendingData>.Fail(400, bad.Code, bad.Message);
+        var proposal = await new ProposeUseCase(ports).ComputeAsync(ct, req.Constraints);
         var l = proposal.Loaded;
         if (NotConnected(ports, l.RuntimeReachable) is { } fail) return fail;
         string main, fb;

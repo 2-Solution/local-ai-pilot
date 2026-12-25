@@ -6,7 +6,7 @@ namespace TwoSolution.LocalAiPilot.Application;
 
 /// <summary>The ports every use case may need, wired once by the composition root.</summary>
 public sealed record PilotPorts(IInferenceSystem Inference, IHostActions Host, IStateStore Store, ISourceRegistry Sources, IClock Clock,
-                                IIdGenerator Ids, Func<WeightsSettings?>? WeightsSettings = null)
+                                IIdGenerator Ids, Func<WeightsSettings?>? WeightsSettings = null, Func<ConstraintsRequest?>? Constraints = null)
 {
     public IInferenceSystem Runtime => Inference;
 
@@ -41,7 +41,45 @@ internal static class StateGate
 /// <summary>Everything a plan is made from, read through the ports once per request.</summary>
 internal sealed record Loaded(
     PlanInput Input, CatalogStatus Catalog, AdvisorState State, BenchmarkBook? Book, SnapshotData? Snapshot,
-    IReadOnlyDictionary<string, ModelConfig> Configs, IReadOnlyList<string> CloudModels, bool RuntimeReachable);
+    IReadOnlyDictionary<string, ModelConfig> Configs, IReadOnlyList<string> CloudModels, bool RuntimeReachable)
+{
+    /// <summary>The constraints in force: the request's, the configured defaults for what it leaves open.</summary>
+    public ConstraintsRequest Constraints { get; init; } = new();
+}
+
+/// <summary>Placement and resource limits (ADR 0016): validation, defaults, the effective values.</summary>
+public static class Constraints
+{
+    public static readonly IReadOnlyList<string> Placements = ["auto", "gpu", "ram"];
+
+    /// <summary>(code, message) when a value is invalid, else null.</summary>
+    public static (string Code, string Message)? Invalid(ConstraintsRequest? c)
+    {
+        if (c is null) return null;
+        if (c.Placement is { } p && !Placements.Contains(p.Trim().ToLowerInvariant()))
+            return ("placement_invalid", "placement must be auto, gpu or ram");
+        if (c.GpuGb is { } g && !(g > 0 && double.IsFinite(g))) return ("limit_invalid", "gpu_gb must be a positive number of GB (empty = all)");
+        if (c.RamGb is { } r && !(r > 0 && double.IsFinite(r))) return ("limit_invalid", "ram_gb must be a positive number of GB (empty = all)");
+        if (c.Gpus is { } l && l.Any(i => i < 0)) return ("limit_invalid", "gpus must list GPU indexes (0, 1, ...)");
+        return null;
+    }
+
+    /// <summary>The request's values, the defaults for what it leaves open.</summary>
+    public static ConstraintsRequest Merge(ConstraintsRequest? req, ConstraintsRequest? def)
+        => new(req?.Placement ?? def?.Placement, req?.GpuGb ?? def?.GpuGb, req?.RamGb ?? def?.RamGb, req?.Gpus ?? def?.Gpus);
+
+    public static PlacementMode Mode(string? p) => p?.Trim().ToLowerInvariant() switch
+    {
+        "gpu" => PlacementMode.Gpu,
+        "ram" => PlacementMode.Ram,
+        _ => PlacementMode.Auto,
+    };
+
+    /// <summary>The echo of the constraints: what was asked and what the models may take on this machine.</summary>
+    public static LimitsData Echo(ConstraintsRequest c, MachineTier machine, MachineTier effective)
+        => new(Mode(c.Placement).ToString().ToLowerInvariant(), c.GpuGb, c.RamGb, c.Gpus, Math.Round(effective.GpuFree, 1), Math.Round(effective.RamUseGb, 1),
+               c.GpuGb is { } g && machine.Gpus > 0 && g > machine.GpuFree, c.RamGb is { } r && r > machine.RamUseGb);
+}
 
 internal static class Loader
 {
@@ -110,8 +148,9 @@ internal static class Loader
         return null;
     }
 
-    public static async Task<Loaded> LoadAsync(PilotPorts ports, CancellationToken ct)
+    public static async Task<Loaded> LoadAsync(PilotPorts ports, CancellationToken ct, ConstraintsRequest? request = null)
     {
+        var limits = Constraints.Merge(request, ports.Constraints?.Invoke());
         var catalog = await SourceReader.CatalogAsync(ports, ct);
         var runtime = ports.Runtime;
         var reachable = runtime.Enabled && (await Try(async () => (object)await runtime.ReachableAsync(ct)) is true);
@@ -144,7 +183,8 @@ internal static class Loader
         var weights = ports.Weights;
         var book = Book(snapshot, weights);
         var state = await StateGate.ReadAsync(ports.Store, ct);
-        var gpus = (machine?.Gpus ?? []).Select(Mapping.ToDomain).ToList();
+        // the GPUs the models may use (Resources:Gpus, by index); none listed: all
+        var gpus = (machine?.Gpus ?? []).Where(g => limits.Gpus is not { Count: > 0 } || limits.Gpus.Contains(g.Index)).Select(Mapping.ToDomain).ToList();
         var am = active?.Main;
         var t0 = MachineTier.From(gpus, machine?.RamGb, ramUsedGb: machine?.RamUsedGb ?? 0, ramBwGbs: machine?.RamBwGbs);
         double held = 0;
@@ -157,8 +197,12 @@ internal static class Loader
         var input = new PlanInput(state.Selected, gallery, installed, t, [.. cloud], [.. installed.Select(m => m.Name)],
             new ActiveSetup(am, active?.Fallback), configs, settings is null ? null : new RuntimeSettings(settings.SingleBackend, settings.MaxActiveBackends),
             state.Ratings, book, runs.ToDictionary(k => k.Key, k => Mapping.ToDomain(k.Value)), Today(ports.Clock),
-            state.ToolProbes.ToDictionary(k => k.Key, k => k.Value.Result), weights);
-        return new Loaded(input, Status(catalog), state, book, snapshot, configs, cloud, reachable);
+            state.ToolProbes.ToDictionary(k => k.Key, k => k.Value.Result), weights)
+        {
+            Placement = Constraints.Mode(limits.Placement),
+            Limits = new ResourceLimits(limits.GpuGb, limits.RamGb),
+        };
+        return new Loaded(input, Status(catalog), state, book, snapshot, configs, cloud, reachable) { Constraints = limits };
     }
 
     public static SnapshotSummary Summary(SnapshotData? s, BenchmarkBook? book) => new(

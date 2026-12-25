@@ -202,6 +202,20 @@ public sealed class ApiTests : IDisposable
     }
 
     [Fact]
+    public async Task TheProposalTakesPlacementAndLimitsAndEchoesThem()
+    {
+        var c = app.Authorized();
+        var p = JsonNode.Parse(await c.GetStringAsync("/api/v1/proposal?placement=ram&ram_gb=8", Ct))!;
+        p["limits"]!["placement"]!.GetValue<string>().ShouldBe("ram");
+        p["limits"]!["requested_ram_gb"]!.GetValue<double>().ShouldBe(8);
+        p["limits"]!["ram_gb"]!.GetValue<double>().ShouldBeLessThanOrEqualTo(8);
+        (await c.GetAsync("/api/v1/proposal?placement=cloud", Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await c.GetAsync("/api/v1/proposal?gpus=a", Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await c.PostAsync("/api/v1/check?gpu_gb=-1", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await app.CreateClient().GetStringAsync("/openapi/v1.json", Ct)).ShouldContain("no_candidate_for_placement");
+    }
+
+    [Fact]
     public async Task TheSelectionIsStored()
     {
         var c = app.Authorized();

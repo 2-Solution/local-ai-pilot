@@ -19,6 +19,29 @@ public sealed class ApiOptions
             : [];
 }
 
+/// <summary>Where the main model may sit by default (section `Selection`, ADR 0016): `auto` (GPU and, by the memory
+/// rules, RAM), `gpu` (fully on the GPU) or `ram` (RAM only, the GPU left free). A request may override it.</summary>
+public sealed class SelectionOptions
+{
+    public string Placement { get; set; } = "auto";
+
+    public IReadOnlyList<string> Validate()
+        => Constraints.Invalid(new ConstraintsRequest(Placement)) is { } e ? [$"Selection:Placement: {e.Message}"] : [];
+}
+
+/// <summary>The most memory the models may take by default (section `Resources`, ADR 0016): `GpuGb`, `RamGb` (null =
+/// all), optionally the GPU indexes `Gpus` the models may use. A request may override each; a limit above the machine is
+/// clamped to it.</summary>
+public sealed class ResourcesOptions
+{
+    public double? GpuGb { get; set; }
+    public double? RamGb { get; set; }
+    public List<int>? Gpus { get; set; }
+
+    public IReadOnlyList<string> Validate()
+        => Constraints.Invalid(new ConstraintsRequest(null, GpuGb, RamGb, Gpus)) is { } e ? [$"Resources: {e.Message}"] : [];
+}
+
 /// <summary>Swagger UI at /swagger and the OpenAPI documents at /openapi/{name}.json (section `Swagger`).</summary>
 public sealed class SwaggerOptions
 {
@@ -75,6 +98,8 @@ internal static class OptionsSetup
         Add<DataOptions>(services, config, "Data", _ => _ => []);
         Add<DatabaseOptions>(services, config, "Database", _ => o => o.Validate());
         Add<SwaggerOptions>(services, config, "Swagger", _ => _ => []);
+        Add<SelectionOptions>(services, config, "Selection", _ => o => o.Validate());
+        Add<ResourcesOptions>(services, config, "Resources", _ => o => o.Validate());
         Add<ApiOptions>(services, config, "Api", _ => o => o.Validate());
         services.PostConfigure<ApiOptions>(o => o.Key = string.IsNullOrWhiteSpace(o.Key) ? config["LOCAL_AI_PILOT_API_KEY"] : o.Key);
         // Sources: a dictionary keyed by id (section Sources) plus the limits (section SourceSettings)

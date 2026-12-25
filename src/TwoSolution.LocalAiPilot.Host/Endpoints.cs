@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Mvc;
 using TwoSolution.LocalAiPilot.Abstractions.Contracts;
 using TwoSolution.LocalAiPilot.Abstractions.Protocol;
 using TwoSolution.LocalAiPilot.Application;
@@ -9,6 +10,27 @@ internal static class Endpoints
 {
     static IResult R<T>(Outcome<T> o) => o.IsOk ? Results.Json(o.Value, statusCode: o.Status) : Error(o);
     static IResult Error<T>(Outcome<T> o) => Problems.Result(o.Status, o.Error ?? "error", o.Message ?? "");
+
+    const string ConstraintsDoc = "Optional query: placement=auto|gpu|ram (main model on GPU and RAM by the memory rules / fully on the GPU / "
+        + "RAM only, the fallback then RAM only too), gpu_gb and ram_gb (the most memory the models may take; empty = the configured "
+        + "default, else all; above the machine clamped), gpus=0,1 (GPU indexes). Nothing fits: note no_candidate_for_placement or "
+        + "no_candidate_within_limits, never a silent relaxation; the answer echoes the effective limits. 400 placement_invalid / limit_invalid.";
+
+    /// <summary>The query's constraints; null when `gpus` is no list of indexes.</summary>
+    static ConstraintsRequest? Query(string? placement, double? gpuGb, double? ramGb, string? gpus)
+    {
+        List<int>? list = null;
+        if (!string.IsNullOrWhiteSpace(gpus))
+        {
+            list = [];
+            foreach (var part in gpus.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                if (int.TryParse(part, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var i)) list.Add(i);
+                else return null;
+        }
+        return new ConstraintsRequest(string.IsNullOrWhiteSpace(placement) ? null : placement, gpuGb, ramGb, list);
+    }
+
+    static IResult BadGpus() => Problems.Result(400, "limit_invalid", "gpus must list GPU indexes (0, 1, ...)");
 
     public sealed record CancelData(bool Ok, PendingData? Cancelled);
     public sealed record RatingResult(RatingData? Rating);
@@ -36,9 +58,12 @@ internal static class Endpoints
          .Produces<StateData>().Doc("recommendation", "The stored state: selection, applied setup, pending switch, ratings, probes");
         g.MapPut("/selection", async (SelectionRequest req, StateUseCase u, CancellationToken ct) => R(await u.SelectAsync(req, ct)))
          .Produces<IReadOnlyList<string>>().Doc("recommendation", "Select the use cases", "Unknown ids are dropped; the answer is the stored selection.");
-        g.MapGet("/proposal", async (ProposeUseCase u, CancellationToken ct) => R(await u.ExecuteAsync(ct)))
-         .Produces<ProposalData>().Doc("recommendation", "The proposal: main and fallback with signals, comparison and memory",
-            "Every external value carries its source, link, date, origin and the weights that applied; the proposal_id identifies main + fallback.");
+        g.MapGet("/proposal", async (ProposeUseCase u, string? placement, [FromQuery(Name = "gpu_gb")] double? gpuGb, [FromQuery(Name = "ram_gb")] double? ramGb,
+                                     string? gpus, CancellationToken ct)
+                => Query(placement, gpuGb, ramGb, gpus) is { } c ? R(await u.ExecuteAsync(c, ct)) : BadGpus())
+         .Produces<ProposalData>().ProducesProblem(400).Doc("recommendation", "The proposal: main and fallback with signals, comparison and memory",
+            "Every external value carries its source, link, date, origin and the weights that applied; the proposal_id identifies main + fallback. "
+            + ConstraintsDoc);
         g.MapPost("/apply", async (ApplyRequest req, ApplyUseCase u, SwitchSignal wake, CancellationToken ct) => Wake(wake, await u.ApplyAsync(req, ct)))
          .Produces<PendingResult>(202).ProducesProblem(409).ProducesProblem(503)
          .Doc("switch", "Apply a proposal (download, load, then switch)",
@@ -74,10 +99,15 @@ internal static class Endpoints
             var o = await u.ExecuteAsync(ct);
             return o.IsOk ? Results.Json(new NoteData(o.Value)) : Error(o);
         }).Produces<NoteData>().Doc("switch", "Run one switch round now (normally the background loop does)");
-        g.MapGet("/findings", async (CheckUseCase u, CancellationToken ct) => Results.Json(await u.GetAsync(ct)))
-         .Produces<FindingsData>().Doc("findings", "The last findings (things that need action), each with a stable fingerprint");
-        g.MapPost("/check", async (CheckUseCase u, CancellationToken ct) => Results.Json(await u.CheckAsync(ct)))
-         .Produces<FindingsData>().Doc("findings", "Evaluate the findings now");
+        g.MapGet("/findings", async (CheckUseCase u, string? placement, [FromQuery(Name = "gpu_gb")] double? gpuGb, [FromQuery(Name = "ram_gb")] double? ramGb,
+                                     string? gpus, CancellationToken ct)
+                => Query(placement, gpuGb, ramGb, gpus) is { } c ? R(await u.GetAsync(c, ct)) : BadGpus())
+         .Produces<FindingsData>().ProducesProblem(400).Doc("findings", "The last findings (things that need action), each with a stable fingerprint",
+            "With placement or a limit the findings are evaluated now under them. " + ConstraintsDoc);
+        g.MapPost("/check", async (CheckUseCase u, string? placement, [FromQuery(Name = "gpu_gb")] double? gpuGb, [FromQuery(Name = "ram_gb")] double? ramGb,
+                                   string? gpus, CancellationToken ct)
+                => Query(placement, gpuGb, ramGb, gpus) is { } c ? R(await u.CheckAsync(c, ct)) : BadGpus())
+         .Produces<FindingsData>().ProducesProblem(400).Doc("findings", "Evaluate the findings now", ConstraintsDoc);
         g.MapPost("/probe", async (ProbeRequest req, ProbeUseCase u, CancellationToken ct) =>
         {
             var o = await u.ExecuteAsync(req, ct);

@@ -158,9 +158,13 @@ public sealed class CheckUseCase(PilotPorts ports, ILogger<CheckUseCase>? log = 
 {
     readonly ILogger log = log ?? NullLogger<CheckUseCase>.Instance;
 
-    public async Task<FindingsData> CheckAsync(CancellationToken ct = default)
+    public async Task<FindingsData> CheckAsync(CancellationToken ct = default) => (await CheckAsync(null, ct)).Value!;
+
+    /// <summary>The check under the request's placement and resource limits (null fields: the configured defaults).</summary>
+    public async Task<Outcome<FindingsData>> CheckAsync(ConstraintsRequest? constraints, CancellationToken ct = default)
     {
-        var r = await new ProposeUseCase(ports).ComputeAsync(ct);
+        if (Constraints.Invalid(constraints) is { } bad) return Outcome<FindingsData>.Fail(400, bad.Code, bad.Message);
+        var r = await new ProposeUseCase(ports).ComputeAsync(ct, constraints);
         var l = r.Loaded;
         var i = l.Input;
         var findings = Findings.Evaluate(new FindingInput(r.Plan, i.UseCases, i.Active ?? new ActiveSetup(null, null), l.State.Pending,
@@ -168,9 +172,13 @@ public sealed class CheckUseCase(PilotPorts ports, ILogger<CheckUseCase>? log = 
         var data = new FindingsData(Loader.Now(ports.Clock), [.. findings.Select(Mapping.ToData)]);
         await ports.Store.SaveFindingsAsync(data, ct);
         log.LogInformation("Daily check: {Count} findings {Codes}", data.Findings.Count, data.Findings.Select(f => f.Kind).Distinct().ToArray());
-        return data;
+        return Outcome<FindingsData>.Ok(data);
     }
 
     public async Task<FindingsData> GetAsync(CancellationToken ct = default)
         => await ports.Store.LoadFindingsAsync(ct) ?? await CheckAsync(ct);
+
+    /// <summary>The last findings; with constraints evaluated now under them.</summary>
+    public async Task<Outcome<FindingsData>> GetAsync(ConstraintsRequest? constraints, CancellationToken ct = default)
+        => constraints is null || constraints.IsEmpty ? Outcome<FindingsData>.Ok(await GetAsync(ct)) : await CheckAsync(constraints, ct);
 }

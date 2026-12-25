@@ -13,12 +13,13 @@ public sealed class ProposeUseCase(PilotPorts ports, ILogger<ProposeUseCase>? lo
 
     internal sealed record Result(ProposalData Data, Plan Plan, Loaded Loaded);
 
-    internal async Task<Result> ComputeAsync(CancellationToken ct)
+    internal async Task<Result> ComputeAsync(CancellationToken ct, ConstraintsRequest? constraints = null)
     {
-        var l = await Loader.LoadAsync(ports, ct);
+        var l = await Loader.LoadAsync(ports, ct, constraints);
         var i = l.Input;
         var plan = Selection.Propose(i, l.CloudModels);
-        var cmp = Explanation.Compare(i.UseCases, plan, i.Active, i.Gallery, i.Installed, i.Tier, l.Configs, i.W.Ranking.SwitchMargin);
+        var effective = plan.Effective ?? i.EffectiveTier;
+        var cmp = Explanation.Compare(i.UseCases, plan, i.Active, i.Gallery, i.Installed, effective, l.Configs, i.W.Ranking.SwitchMargin);
         var verdicts = Ratings.For(i.Ratings, i.UseCases);
         CandidateData? Cand(Candidate? c, string role)
         {
@@ -38,13 +39,18 @@ public sealed class ProposeUseCase(PilotPorts ports, ILogger<ProposeUseCase>? lo
                 Variants = [.. plan.Variants.Select(Mapping.ToData)],
             },
             new CompareData(Mapping.ToData(cmp.Main), Mapping.ToData(cmp.Fallback), cmp.Optimal),
-            Mapping.ToData(l.State), l.Catalog, Loader.Summary(l.Snapshot, l.Book));
+            Mapping.ToData(l.State), l.Catalog, Loader.Summary(l.Snapshot, l.Book))
+        { Limits = Constraints.Echo(l.Constraints, i.Tier, effective) };
         return new Result(data, plan, l);
     }
 
-    public async Task<Outcome<ProposalData>> ExecuteAsync(CancellationToken ct = default)
+    public Task<Outcome<ProposalData>> ExecuteAsync(CancellationToken ct = default) => ExecuteAsync(null, ct);
+
+    /// <summary>The proposal under the request's placement and resource limits (null fields: the configured defaults).</summary>
+    public async Task<Outcome<ProposalData>> ExecuteAsync(ConstraintsRequest? constraints, CancellationToken ct = default)
     {
-        var r = await ComputeAsync(ct);
+        if (Constraints.Invalid(constraints) is { } bad) return Outcome<ProposalData>.Fail(400, bad.Code, bad.Message);
+        var r = await ComputeAsync(ct, constraints);
         log.LogInformation("Proposal {ProposalId} for {UseCases}: main {Main}, fallback {Fallback}, optimal {Optimal}",
             r.Data.ProposalId, r.Data.Usecases, r.Plan.Main?.Name, r.Plan.Fallback?.Name, r.Data.Compare.Optimal);
         return Outcome<ProposalData>.Ok(r.Data);
