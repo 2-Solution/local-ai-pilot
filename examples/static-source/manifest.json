@@ -1,0 +1,12 @@
+{
+  "protocol": "localaipilot-source/1",
+  "id": "acme-legal-eval",
+  "name": "ACME legal evaluation",
+  "kinds": ["benchmark"],
+  "origin": "independent",
+  "license": "CC-BY-4.0",
+  "attribution": "ACME Legal Lab, https://example.org/legal-eval (CC BY 4.0)",
+  "homepage": "https://example.org/legal-eval",
+  "updated": "2026-12-20",
+  "description": "Our own legal reasoning test set, run on open-weight models"
+}

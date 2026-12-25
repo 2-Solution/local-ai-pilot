@@ -1,0 +1,52 @@
+[
+  {
+    "schema_version": "0.3.0",
+    "evaluation_id": "acme-legal-eval/qwen3-32b/1766188800",
+    "retrieved_timestamp": "1766188800",
+    "source_metadata": {
+      "source_name": "ACME legal evaluation",
+      "source_type": "documentation",
+      "source_organization_name": "ACME Legal Lab",
+      "evaluator_relationship": "third_party"
+    },
+    "model_info": {
+      "name": "Qwen3-32B", "id": "Qwen/Qwen3-32B",
+      "additional_details": { "deployment_type": "self_deployed", "model_availability": "open_weights" }
+    },
+    "eval_library": { "name": "acme-harness", "version": "1.2" },
+    "evaluation_results": [
+      {
+        "evaluation_name": "LegalBench",
+        "source_data": { "dataset_name": "LegalBench", "source_type": "url", "url": ["https://example.org/legal-eval"] },
+        "metric_config": { "lower_is_better": false, "min_score": 0, "max_score": 100 },
+        "score_details": { "score": 71.5 },
+        "evaluation_timestamp": "2026-12-20"
+      }
+    ]
+  },
+  {
+    "schema_version": "0.3.0",
+    "evaluation_id": "acme-legal-eval/llama-3.3-70b-instruct/1766188800",
+    "retrieved_timestamp": "1766188800",
+    "source_metadata": {
+      "source_name": "ACME legal evaluation",
+      "source_type": "documentation",
+      "source_organization_name": "ACME Legal Lab",
+      "evaluator_relationship": "third_party"
+    },
+    "model_info": {
+      "name": "Llama-3.3-70B-Instruct", "id": "meta-llama/Llama-3.3-70B-Instruct",
+      "additional_details": { "deployment_type": "self_deployed", "model_availability": "open_weights" }
+    },
+    "eval_library": { "name": "acme-harness", "version": "1.2" },
+    "evaluation_results": [
+      {
+        "evaluation_name": "LegalBench",
+        "source_data": { "dataset_name": "LegalBench", "source_type": "url", "url": ["https://example.org/legal-eval"] },
+        "metric_config": { "lower_is_better": false, "min_score": 0, "max_score": 100 },
+        "score_details": { "score": 68.0 },
+        "evaluation_timestamp": "2026-12-20"
+      }
+    ]
+  }
+]

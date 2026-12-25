@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0E3A57"/><stop offset="1" stop-color="#06141F"/></linearGradient>
+<linearGradient id="o" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF7A3D"/><stop offset="1" stop-color="#FF3B00"/></linearGradient>
+<style>.t{font-family:"Segoe UI",Helvetica,Arial,sans-serif;fill:#E8F2FA}</style></defs>
+<rect width="1280" height="640" fill="url(#bg)"/>
+<g transform="translate(90 170) scale(1.17)"><rect width="256" height="256" rx="56" fill="#0B2E45" stroke="#1C76AD" stroke-width="3"/><circle cx="128" cy="128" r="92" fill="none" stroke="#4FA3DC" stroke-width="7"/><rect x="102" y="102" width="52" height="52" rx="10" fill="#0B2E45" stroke="#9CCBEA" stroke-width="4"/><path d="M128 128 L190 66 L141 141 Z" fill="url(#o)"/><path d="M128 128 L66 190 L115 115 Z" fill="#4FA3DC"/><circle cx="128" cy="128" r="9" fill="#fff"/><circle cx="128" cy="128" r="4" fill="#FF3B00"/></g>
+<text class="t" x="450" y="270" style="font-size:78px;font-weight:800">LocalAiPilot</text>
+<text class="t" x="452" y="330" style="font-size:32px;fill:#A9CBE3">LocalAI optimization: the best local LLM</text>
+<text class="t" x="452" y="372" style="font-size:32px;fill:#A9CBE3">for your hardware and use case, explained.</text>
+<text class="t" x="452" y="440" style="font-size:22px;fill:#7FB3D8">benchmarks · LocalAI gallery · own measurements · safe switch</text>
+<text class="t" x="452" y="520" style="font-size:24px">by <tspan fill="#FF5A26" font-weight="800">2</tspan><tspan fill="#4FA3DC" font-weight="800">Solution</tspan> · open source · Apache-2.0</text>
+</svg>

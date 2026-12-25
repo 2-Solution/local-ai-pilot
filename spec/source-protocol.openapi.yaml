@@ -1,0 +1,783 @@
+# Generated from LocalAiPilot's /openapi/source-protocol.json (0.1.0); the JSON Schemas in spec/schemas are normative.
+openapi: 3.1.1
+info:
+  title: LocalAiPilot Source Protocol v1
+  description: 'LocalAiPilot Source Protocol v1. An external source serves these documents under its own base URL ({base}manifest,
+    {base}results, ...; a static source may add ''.json''); LocalAiPilot serves its built-in connectors in the same form under
+    /sources/{id}/. Results use the Every Eval Ever schema (spec/schemas/eee/eval.schema.json, MIT); the other documents use
+    spec/schemas/*.schema.json. Human description: README ''Write your own source''.'
+  version: '1'
+servers:
+- url: https://your-source.example.org/path
+  description: an external source (base URL configured as Sources:<id>:Url)
+paths:
+  /sources/{id}/manifest:
+    get:
+      tags:
+      - source-protocol
+      summary: 'manifest: who the source is and which kinds it delivers'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceManifest'
+  /sources/{id}/results:
+    get:
+      tags:
+      - source-protocol
+      summary: 'benchmark: evaluation records in the Every Eval Ever schema'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EeeRecord'
+  /sources/{id}/models:
+    get:
+      tags:
+      - source-protocol
+      summary: 'catalog: installable models'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CatalogModel'
+  /sources/{id}/models/{model}:
+    get:
+      tags:
+      - source-protocol
+      summary: 'metadata: facts about one model (e.g. Qwen/Qwen3-8B)'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: model
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelMetadata'
+  /sources/{id}/mappings:
+    get:
+      tags:
+      - source-protocol
+      summary: 'mapping: names to canonical model ids'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MappingEntry'
+  /sources/{id}/measurements:
+    get:
+      tags:
+      - source-protocol
+      summary: 'measurement: speed measurements with hardware'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MeasurementEntry'
+  /sources/{id}/capabilities:
+    get:
+      tags:
+      - source-protocol
+      summary: 'capability: has / absent / unknown per ability with origin and evidence'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CapabilityEntry'
+components:
+  schemas:
+    ArchitectureInfo:
+      required:
+      - layers
+      - kvHeads
+      - headDim
+      type: object
+      properties:
+        layers:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - integer
+          - string
+          format: int32
+        kvHeads:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - integer
+          - string
+          format: int32
+        headDim:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - integer
+          - string
+          format: int32
+        slidingWindow:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        slidingShare:
+          pattern: ^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$
+          type:
+          - 'null'
+          - number
+          - string
+          format: double
+        experts:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          description: Routed experts of a mixture of experts; 0 = a dense model; absent = not known.
+          format: int32
+        activeExperts:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          description: Experts used per token.
+          format: int32
+        dims:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/ArchitectureDims'
+    ArchitectureDims:
+      type: object
+      description: Dimensions from config.json (active parameters of a MoE, MLA, MTP heads).
+      properties:
+        hiddenSize:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        intermediateSize:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        moeIntermediateSize:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        sharedIntermediateSize:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        vocabSize:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        kvLoraRank:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        qkRopeHeadDim:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        mtpLayers:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        denseLayers:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        modelType:
+          type:
+          - 'null'
+          - string
+        totalLayers:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          description: All layers; `layers` counts only those that hold a KV cache (hybrid models).
+          format: int32
+    BaseModelRef:
+      required:
+      - id
+      type: object
+      properties:
+        id:
+          type: string
+        relation:
+          type:
+          - 'null'
+          - string
+    CapabilityEntry:
+      required:
+      - model
+      - capability
+      - value
+      type: object
+      properties:
+        model:
+          type: string
+        capability:
+          type: string
+        value:
+          type: string
+        origin:
+          type:
+          - 'null'
+          - string
+        evidence:
+          type:
+          - 'null'
+          - string
+        sourceUrl:
+          type:
+          - 'null'
+          - string
+    CatalogModel:
+      required:
+      - id
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type:
+          - 'null'
+          - string
+        baseModel:
+          type:
+          - 'null'
+          - string
+        params:
+          pattern: ^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$
+          type:
+          - 'null'
+          - number
+          - string
+          format: double
+        activeParams:
+          pattern: ^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$
+          type:
+          - 'null'
+          - number
+          - string
+          format: double
+        quant:
+          type:
+          - 'null'
+          - string
+        sizeBytes:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int64
+        contextLength:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        license:
+          type:
+          - 'null'
+          - string
+        tags:
+          type:
+          - 'null'
+          - array
+          items:
+            type: string
+        installRef:
+          type:
+          - 'null'
+          - string
+        sourceUrl:
+          type:
+          - 'null'
+          - string
+        description:
+          type:
+          - 'null'
+          - string
+        urls:
+          type:
+          - 'null'
+          - array
+          items:
+            type: string
+        files:
+          type:
+          - 'null'
+          - array
+          items:
+            type: string
+        backend:
+          type:
+          - 'null'
+          - string
+    EeeLibrary:
+      required:
+      - name
+      - version
+      type: object
+      properties:
+        name:
+          type: string
+        version:
+          type: string
+    EeeMetricConfig:
+      required:
+      - lower_is_better
+      type: object
+      properties:
+        lower_is_better:
+          type: boolean
+        evaluation_description:
+          type:
+          - 'null'
+          - string
+        metric_id:
+          type:
+          - 'null'
+          - string
+        metric_name:
+          type:
+          - 'null'
+          - string
+        metric_unit:
+          type:
+          - 'null'
+          - string
+        score_type:
+          type:
+          - 'null'
+          - string
+        min_score: {}
+        max_score: {}
+    EeeModelInfo:
+      required:
+      - name
+      - id
+      - additional_details
+      type: object
+      properties:
+        name:
+          type: string
+        id:
+          type: string
+        additional_details:
+          type: object
+          additionalProperties:
+            type: string
+        developer:
+          type:
+          - 'null'
+          - string
+    EeeRecord:
+      required:
+      - schema_version
+      - evaluation_id
+      - retrieved_timestamp
+      - source_metadata
+      - model_info
+      - eval_library
+      - evaluation_results
+      type: object
+      properties:
+        schema_version:
+          type: string
+        evaluation_id:
+          type: string
+        retrieved_timestamp:
+          type: string
+        source_metadata:
+          $ref: '#/components/schemas/EeeSourceMetadata'
+        model_info:
+          $ref: '#/components/schemas/EeeModelInfo'
+        eval_library:
+          $ref: '#/components/schemas/EeeLibrary'
+        evaluation_results:
+          type: array
+          items:
+            $ref: '#/components/schemas/EeeResult'
+        evaluation_timestamp:
+          type:
+          - 'null'
+          - string
+    EeeResult:
+      required:
+      - evaluation_name
+      - source_data
+      - metric_config
+      - score_details
+      type: object
+      properties:
+        evaluation_name:
+          type: string
+        source_data:
+          $ref: '#/components/schemas/EeeSourceData'
+        metric_config:
+          $ref: '#/components/schemas/EeeMetricConfig'
+        score_details:
+          $ref: '#/components/schemas/EeeScoreDetails'
+        evaluation_result_id:
+          type:
+          - 'null'
+          - string
+        evaluation_timestamp:
+          type:
+          - 'null'
+          - string
+        sourceUrl:
+          type:
+          - 'null'
+          - string
+    EeeScoreDetails:
+      required:
+      - score
+      type: object
+      properties:
+        score:
+          pattern: ^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$
+          type:
+          - number
+          - string
+          format: double
+        details:
+          type:
+          - 'null'
+          - object
+          additionalProperties:
+            type: string
+    EeeSourceData:
+      required:
+      - dataset_name
+      - source_type
+      type: object
+      properties:
+        dataset_name:
+          type: string
+        source_type:
+          type: string
+        url:
+          type:
+          - 'null'
+          - array
+          items:
+            type: string
+        hf_repo:
+          type:
+          - 'null'
+          - string
+    EeeSourceMetadata:
+      required:
+      - source_name
+      - source_type
+      - source_organization_name
+      - evaluator_relationship
+      type: object
+      properties:
+        source_name:
+          type:
+          - 'null'
+          - string
+        source_type:
+          type: string
+        source_organization_name:
+          type: string
+        evaluator_relationship:
+          type: string
+        source_organization_url:
+          type:
+          - 'null'
+          - string
+        additional_details:
+          type:
+          - 'null'
+          - object
+          additionalProperties:
+            type: string
+    HardwareInfo:
+      type: object
+      properties:
+        gpu:
+          type:
+          - 'null'
+          - string
+        vramGb:
+          pattern: ^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$
+          type:
+          - 'null'
+          - number
+          - string
+          format: double
+        ramGb:
+          pattern: ^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$
+          type:
+          - 'null'
+          - number
+          - string
+          format: double
+        bandwidthGbs:
+          pattern: ^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$
+          type:
+          - 'null'
+          - number
+          - string
+          format: double
+        count:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          description: GPUs of this kind the measurement used (a layer split over several); vramGb is their sum.
+          format: int32
+    MappingEntry:
+      required:
+      - name
+      - canonicalId
+      type: object
+      properties:
+        name:
+          type: string
+        canonicalId:
+          type: string
+        confidence:
+          pattern: ^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$
+          type:
+          - 'null'
+          - number
+          - string
+          format: double
+    MeasurementEntry:
+      required:
+      - model
+      - tokPerSec
+      type: object
+      properties:
+        model:
+          type: string
+        tokPerSec:
+          pattern: ^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$
+          type:
+          - number
+          - string
+          format: double
+        quant:
+          type:
+          - 'null'
+          - string
+        hardware:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/HardwareInfo'
+        ctx:
+          pattern: ^-?(?:0|[1-9]\d*)$
+          type:
+          - 'null'
+          - integer
+          - string
+          format: int32
+        measuredAt:
+          type:
+          - 'null'
+          - string
+        sourceUrl:
+          type:
+          - 'null'
+          - string
+    ModelMetadata:
+      required:
+      - id
+      type: object
+      properties:
+        id:
+          type: string
+        baseModel:
+          type:
+          - 'null'
+          - string
+        architecture:
+          oneOf:
+          - type: 'null'
+          - $ref: '#/components/schemas/ArchitectureInfo'
+        params:
+          pattern: ^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$
+          type:
+          - 'null'
+          - number
+          - string
+          format: double
+        releaseDate:
+          type:
+          - 'null'
+          - string
+        license:
+          type:
+          - 'null'
+          - string
+        sourceUrl:
+          type:
+          - 'null'
+          - string
+        baseModels:
+          type:
+          - 'null'
+          - array
+          items:
+            $ref: '#/components/schemas/BaseModelRef'
+    SourceManifest:
+      required:
+      - protocol
+      - id
+      - name
+      - kinds
+      - origin
+      - license
+      - attribution
+      type: object
+      properties:
+        protocol:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        kinds:
+          type: array
+          items:
+            type: string
+        origin:
+          type: string
+        license:
+          type: string
+        attribution:
+          type: string
+        homepage:
+          type:
+          - 'null'
+          - string
+        updated:
+          type:
+          - 'null'
+          - string
+        scaleVersion:
+          type:
+          - 'null'
+          - string
+        frozen:
+          type:
+          - 'null'
+          - boolean
+        description:
+          type:
+          - 'null'
+          - string
+  securitySchemes:
+    Bearer:
+      type: http
+      description: The API key (Api:Key / LOCAL_AI_PILOT_API_KEY)
+      scheme: bearer
+security:
+- Bearer: []
+tags:
+- name: source-protocol

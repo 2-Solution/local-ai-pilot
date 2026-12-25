@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ADR 0001: the adapters behind the ports; Abstractions only (never Domain or Application) -->
+  <ItemGroup>
+    <ProjectReference Include="../TwoSolution.LocalAiPilot.Abstractions/TwoSolution.LocalAiPilot.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the Source Protocol v1 schemas (ADR 0003): records are checked against them -->
+    <EmbeddedResource Include="../../spec/schemas/*.json" LogicalName="spec.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../spec/schemas/eee/eval.schema.json" LogicalName="spec.eee.eval.schema.json" />
+    <EmbeddedResource Include="Bundled/base-model-overrides.json" LogicalName="bundled.base-model-overrides.json" />
+    <EmbeddedResource Include="Bundled/whichllm/aa_names.json" LogicalName="bundled.whichllm.aa_names.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TwoSolution.LocalAiPilot.UnitTests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+  </ItemGroup>
+</Project>

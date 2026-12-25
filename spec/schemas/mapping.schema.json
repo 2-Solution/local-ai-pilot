@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/2-Solution/local-ai-pilot/spec/schemas/mapping.schema.json",
+  "title": "LocalAiPilot Source Protocol v1 - mapping",
+  "description": "One item of GET {base}/mappings (kind mapping): a name as a benchmark or catalog knows it, and the canonical model id (Hugging Face repository).",
+  "type": "object",
+  "required": ["name", "canonicalId"],
+  "properties": {
+    "name": { "type": "string", "minLength": 1 },
+    "canonicalId": { "type": "string", "minLength": 1 },
+    "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+  }
+}

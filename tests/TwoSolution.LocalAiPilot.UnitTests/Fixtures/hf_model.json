@@ -1,0 +1,64 @@
+{
+ "id": "unsloth/Qwen3-8B-GGUF",
+ "author": "unsloth",
+ "sha": "a6adef130ffb23ddaf1a62fec9dced968c9bc482",
+ "lastModified": "2025-06-08T08:09:00.000Z",
+ "createdAt": "2025-04-28T14:24:34.000Z",
+ "pipeline_tag": "text-generation",
+ "library_name": "transformers",
+ "tags": [
+  "transformers",
+  "gguf",
+  "qwen3",
+  "text-generation",
+  "qwen",
+  "unsloth",
+  "en",
+  "arxiv:2309.00071",
+  "base_model:Qwen/Qwen3-8B",
+  "base_model:quantized:Qwen/Qwen3-8B",
+  "license:apache-2.0",
+  "endpoints_compatible",
+  "region:us",
+  "conversational"
+ ],
+ "gated": false,
+ "private": false,
+ "downloads": 333501,
+ "likes": 165,
+ "cardData": {
+  "base_model": "Qwen/Qwen3-8B",
+  "language": [
+   "en"
+  ],
+  "license_link": "https://huggingface.co/Qwen/Qwen3-8B/blob/main/LICENSE",
+  "license": "apache-2.0",
+  "tags": [
+   "qwen3",
+   "qwen",
+   "unsloth",
+   "transformers"
+  ]
+ },
+ "gguf": {
+  "total": 8190735360,
+  "architecture": "qwen3",
+  "context_length": 40960,
+  "eos_token": "<|im_end|>",
+  "totalFileSize": 16388044384
+ },
+ "siblings": [
+  {
+   "rfilename": ".gitattributes"
+  },
+  {
+   "rfilename": "Qwen3-8B-BF16.gguf"
+  },
+  {
+   "rfilename": "Qwen3-8B-IQ4_NL.gguf"
+  },
+  {
+   "rfilename": "Qwen3-8B-IQ4_XS.gguf"
+  }
+ ]
+}

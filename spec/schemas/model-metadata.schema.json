@@ -1,0 +1,143 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/2-Solution/local-ai-pilot/spec/schemas/model-metadata.schema.json",
+  "title": "LocalAiPilot Source Protocol v1 - model metadata",
+  "description": "GET {base}/models/{id} (kind metadata): facts about one model.",
+  "type": "object",
+  "required": [
+    "id"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "baseModel": {
+      "type": "string"
+    },
+    "baseModels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "relation": {
+            "enum": [
+              "quantized",
+              "finetune",
+              "adapter",
+              "merge",
+              ""
+            ]
+          }
+        }
+      }
+    },
+    "architecture": {
+      "type": "object",
+      "required": [
+        "layers",
+        "kvHeads",
+        "headDim"
+      ],
+      "properties": {
+        "layers": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "kvHeads": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "headDim": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "slidingWindow": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "slidingShare": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "experts": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "routed experts; 0 = dense"
+        },
+        "activeExperts": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "dims": {
+          "type": "object",
+          "properties": {
+            "hiddenSize": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "intermediateSize": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "moeIntermediateSize": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sharedIntermediateSize": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "vocabSize": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "kvLoraRank": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "qkRopeHeadDim": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "mtpLayers": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "denseLayers": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "totalLayers": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "modelType": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "params": {
+      "type": "number",
+      "minimum": 0
+    },
+    "releaseDate": {
+      "type": "string"
+    },
+    "license": {
+      "type": "string"
+    },
+    "sourceUrl": {
+      "type": "string"
+    }
+  }
+}

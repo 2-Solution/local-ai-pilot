@@ -1,0 +1,71 @@
+{
+ "_source": "https://datasets-server.huggingface.co/filter?dataset=lmarena-ai/leaderboard-dataset&config=text&split=latest&where=\"category\"='overall'&orderby=\"rank\" (fetched 2026-12-25)",
+ "features": [
+  "model_name",
+  "organization",
+  "license",
+  "rating",
+  "rating_lower",
+  "rating_upper",
+  "variance",
+  "vote_count",
+  "rank",
+  "category",
+  "leaderboard_publish_date"
+ ],
+ "rows": [
+  {
+   "model_name": "GPT-6.3 Astra (Max)",
+   "organization": "openai",
+   "license": "Proprietary",
+   "rating": 1547.5122886028757,
+   "rating_lower": 1537.6058749423662,
+   "rating_upper": 1557.4187022633853,
+   "variance": 25.54681338361875,
+   "vote_count": 5330.0,
+   "rank": 1.0,
+   "category": "overall",
+   "leaderboard_publish_date": "2026-12-24"
+  },
+  {
+   "model_name": "Gemini 4 Carbon (High)",
+   "organization": "google",
+   "license": "Proprietary",
+   "rating": 1539.1482075370739,
+   "rating_lower": 1532.8392489456155,
+   "rating_upper": 1545.4571661285322,
+   "variance": 10.361417463156325,
+   "vote_count": 14039.0,
+   "rank": 2.0,
+   "category": "overall",
+   "leaderboard_publish_date": "2026-12-24"
+  },
+  {
+   "model_name": "MiMo-V2.6-Pro",
+   "organization": "xiaomi",
+   "license": "MIT",
+   "rating": 1492.3803466174772,
+   "rating_lower": 1482.9224894593108,
+   "rating_upper": 1501.8382037756437,
+   "variance": 23.285701135830116,
+   "vote_count": 4021.0,
+   "rank": 15.0,
+   "category": "overall",
+   "leaderboard_publish_date": "2026-12-24"
+  },
+  {
+   "model_name": "GLM-5.3 (Max)",
+   "organization": "zai",
+   "license": "MIT",
+   "rating": 1476.5085466210044,
+   "rating_lower": 1472.250845138097,
+   "rating_upper": 1480.7662481039115,
+   "variance": 4.719046269582127,
+   "vote_count": 44463.0,
+   "rank": 30.0,
+   "category": "overall",
+   "leaderboard_publish_date": "2026-12-24"
+  }
+ ],
+ "num_rows_total": 436
+}

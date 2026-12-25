@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/2-Solution/local-ai-pilot/spec/schemas/capability.schema.json",
+  "title": "LocalAiPilot Source Protocol v1 - capability",
+  "description": "One item of GET {base}/capabilities (kind capability): has, absent or unknown per ability of a model.",
+  "type": "object",
+  "required": ["model", "capability", "value"],
+  "properties": {
+    "model": { "type": "string", "minLength": 1 },
+    "capability": { "type": "string", "pattern": "^[a-z0-9_-]{1,40}$", "description": "code, tools, reasoning, long, translate, creative, vision, chat or another ability id" },
+    "value": { "enum": ["has", "absent", "unknown"] },
+    "origin": { "enum": ["independent", "vendor", "community", "curated", "own"] },
+    "evidence": { "type": "string", "description": "What shows it: tag:<tag>, description, config:<key>, probe, benchmark:<id>" },
+    "sourceUrl": { "type": "string" }
+  }
+}

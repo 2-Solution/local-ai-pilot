@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/2-Solution/local-ai-pilot/spec/schemas/measurement.schema.json",
+  "title": "LocalAiPilot Source Protocol v1 - measurement",
+  "description": "One item of GET {base}/measurements (kind measurement): decode speed of a model on given hardware.",
+  "type": "object",
+  "required": [
+    "model",
+    "tokPerSec"
+  ],
+  "properties": {
+    "model": {
+      "type": "string",
+      "minLength": 1
+    },
+    "tokPerSec": {
+      "type": "number",
+      "minimum": 0
+    },
+    "quant": {
+      "type": "string"
+    },
+    "hardware": {
+      "type": "object",
+      "properties": {
+        "gpu": {
+          "type": "string"
+        },
+        "vramGb": {
+          "type": "number",
+          "minimum": 0
+        },
+        "ramGb": {
+          "type": "number",
+          "minimum": 0
+        },
+        "bandwidthGbs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "GPUs of this kind (a layer split over several); vramGb is their sum"
+        }
+      }
+    },
+    "ctx": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "measuredAt": {
+      "type": "string"
+    },
+    "sourceUrl": {
+      "type": "string"
+    }
+  }
+}

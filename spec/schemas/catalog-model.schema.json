@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/2-Solution/local-ai-pilot/spec/schemas/catalog-model.schema.json",
+  "title": "LocalAiPilot Source Protocol v1 - catalog model",
+  "description": "One item of GET {base}/models (kind catalog): an installable model.",
+  "type": "object",
+  "required": ["id"],
+  "properties": {
+    "id": { "type": "string", "minLength": 1, "description": "The name the inference system installs it by" },
+    "name": { "type": "string" },
+    "baseModel": { "type": "string", "description": "Hugging Face repository of the base model" },
+    "params": { "type": "number", "minimum": 0, "description": "Total parameters in billions" },
+    "activeParams": { "type": "number", "minimum": 0, "description": "Active parameters per token in billions (MoE)" },
+    "quant": { "type": "string" },
+    "sizeBytes": { "type": "integer", "minimum": 0 },
+    "contextLength": { "type": "integer", "minimum": 0 },
+    "license": { "type": "string" },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "installRef": { "type": "string" },
+    "sourceUrl": { "type": "string" },
+    "description": { "type": "string" },
+    "urls": { "type": "array", "items": { "type": "string" } },
+    "files": { "type": "array", "items": { "type": "string" } },
+    "backend": { "type": "string" }
+  }
+}

@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-label="How LocalAiPilot works">
+  <title>How LocalAiPilot works: sources in, an explained recommendation out, safe switch in LocalAI</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0E3A57"/><stop offset="1" stop-color="#06141F"/></linearGradient>
+    <linearGradient id="core" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1C76AD"/><stop offset="1" stop-color="#0F4C73"/></linearGradient>
+    <linearGradient id="orange" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#FF7A3D"/><stop offset="1" stop-color="#FF3B00"/></linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="6" stdDeviation="8" flood-color="#000" flood-opacity=".35"/></filter>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#4FA3DC"/></marker>
+    <style>
+      .t{font-family:"Segoe UI",Helvetica,Arial,sans-serif;fill:#E8F2FA}
+      .h{font-size:22px;font-weight:700}
+      .s{font-size:14px;fill:#A9CBE3}
+      .k{font-size:13px;fill:#7FB3D8;letter-spacing:2px;font-weight:600}
+      .card{fill:#0B2638;stroke:#1C76AD;stroke-width:1.5}
+      .wire{fill:none;stroke:#2E8BC7;stroke-width:2.5;stroke-dasharray:6 6}
+    </style>
+  </defs>
+  <rect width="1200" height="560" rx="24" fill="url(#bg)"/>
+
+  <!-- column labels -->
+  <text class="t k" x="40" y="52">SOURCES</text>
+  <text class="t k" x="455" y="52">LOCALAIPILOT</text>
+  <text class="t k" x="850" y="52">RESULT</text>
+
+  <!-- sources -->
+  <g filter="url(#soft)">
+    <rect class="card" x="40" y="72" width="300" height="70" rx="14"/>
+    <rect class="card" x="40" y="156" width="300" height="70" rx="14"/>
+    <rect class="card" x="40" y="240" width="300" height="70" rx="14"/>
+    <rect class="card" x="40" y="324" width="300" height="70" rx="14"/>
+    <rect class="card" x="40" y="408" width="300" height="70" rx="14" stroke-dasharray="6 5"/>
+  </g>
+  <text class="t" style="font-size:17px;font-weight:700" x="62" y="104">LocalAI gallery</text><text class="t s" style="font-size:13px" x="62" y="127">1,480 models · tags · config · files</text>
+  <text class="t" style="font-size:17px;font-weight:700" x="62" y="188">Independent benchmarks</text><text class="t s" style="font-size:13px" x="62" y="211">Epoch AI · LMArena · BFCL · LegalBench</text>
+  <text class="t" style="font-size:17px;font-weight:700" x="62" y="272">Hugging Face metadata</text><text class="t s" style="font-size:13px" x="62" y="295">base model · architecture · licence</text>
+  <text class="t" style="font-size:17px;font-weight:700" x="62" y="356">Measured on your machine</text><text class="t s" style="font-size:13px" x="62" y="379">speed · tool-call probe · your ratings</text>
+  <text class="t" style="font-size:17px;font-weight:700" x="62" y="440">Your own sources</text><text class="t s" style="font-size:13px" x="62" y="463">any URL speaking Source Protocol v1</text>
+
+  <!-- wires into the core, with flowing dots -->
+  <g class="wire" marker-end="url(#arr)">
+    <path id="w1" d="M340 107 C400 107 400 210 448 230"/>
+    <path id="w2" d="M340 191 C395 191 400 240 448 252"/>
+    <path id="w3" d="M340 275 L448 275"/>
+    <path id="w4" d="M340 359 C395 359 400 310 448 298"/>
+    <path id="w5" d="M340 443 C400 443 400 340 448 320"/>
+  </g>
+  <g fill="#FF5A26">
+    <circle r="4" opacity="0"><set attributeName="opacity" to="1" begin="0s"/><animateMotion dur="2.6s" repeatCount="indefinite"><mpath href="#w1"/></animateMotion></circle>
+    <circle r="4" opacity="0"><set attributeName="opacity" to="1" begin="0s"/><animateMotion dur="2.2s" begin="-.4s" repeatCount="indefinite"><mpath href="#w2"/></animateMotion></circle>
+    <circle r="4" opacity="0"><set attributeName="opacity" to="1" begin="0s"/><animateMotion dur="1.8s" begin="-.8s" repeatCount="indefinite"><mpath href="#w3"/></animateMotion></circle>
+    <circle r="4" opacity="0"><set attributeName="opacity" to="1" begin="0s"/><animateMotion dur="2.2s" begin="-1.1s" repeatCount="indefinite"><mpath href="#w4"/></animateMotion></circle>
+    <circle r="4" opacity="0"><set attributeName="opacity" to="1" begin="0s"/><animateMotion dur="2.6s" begin="-1.5s" repeatCount="indefinite"><mpath href="#w5"/></animateMotion></circle>
+  </g>
+
+  <!-- core -->
+  <g filter="url(#soft)"><rect x="455" y="72" width="330" height="406" rx="22" fill="url(#core)" stroke="#4FA3DC" stroke-width="2"/></g>
+  <g transform="translate(588 92) scale(.25)">
+    <circle cx="128" cy="128" r="92" fill="none" stroke="#9CCBEA" stroke-width="10"/>
+    <path d="M128 128 L190 66 L141 141 Z" fill="url(#orange)"/><path d="M128 128 L66 190 L115 115 Z" fill="#9CCBEA"/>
+    <circle cx="128" cy="128" r="12" fill="#fff"/>
+  </g>
+  <text class="t h" x="620" y="182" text-anchor="middle">LocalAiPilot</text>
+  <g class="t" font-size="15">
+    <g transform="translate(482 212)">
+      <circle cx="10" cy="-5" r="10" fill="#FF3B00"/><text x="10" y="0" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">1</text>
+      <text x="30" y="0" font-weight="600">Fits?</text><text class="s" x="126" y="0" style="font-size:12.5px">memory, context, speed</text>
+    </g>
+    <g transform="translate(482 254)">
+      <circle cx="10" cy="-5" r="10" fill="#FF3B00"/><text x="10" y="0" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">2</text>
+      <text x="30" y="0" font-weight="600">Good?</text><text class="s" x="126" y="0" style="font-size:12.5px">benchmarks, one fair scale</text>
+    </g>
+    <g transform="translate(482 296)">
+      <circle cx="10" cy="-5" r="10" fill="#FF3B00"/><text x="10" y="0" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">3</text>
+      <text x="30" y="0" font-weight="600">Agreed?</text><text class="s" x="126" y="0" style="font-size:12.5px">2/3 consensus drops errors</text>
+    </g>
+    <g transform="translate(482 338)">
+      <circle cx="10" cy="-5" r="10" fill="#FF3B00"/><text x="10" y="0" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">4</text>
+      <text x="30" y="0" font-weight="600">Proven?</text><text class="s" x="126" y="0" style="font-size:12.5px">own runs beat claims</text>
+    </g>
+    <g transform="translate(482 380)">
+      <circle cx="10" cy="-5" r="10" fill="#FF3B00"/><text x="10" y="0" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">5</text>
+      <text x="30" y="0" font-weight="600">Explained</text><text class="s" x="126" y="0" style="font-size:12.5px">value + link + date</text>
+    </g>
+  </g>
+  <text class="t s" x="620" y="448" text-anchor="middle" style="font-size:12.5px">per use case: coding · legal · medical · support …</text>
+
+  <!-- wire to result -->
+  <path class="wire" id="w6" d="M785 275 L842 275" marker-end="url(#arr)"/>
+  <circle r="5" fill="#FF5A26" opacity="0"><set attributeName="opacity" to="1" begin="0s"/><animateMotion dur="1.4s" repeatCount="indefinite"><mpath href="#w6"/></animateMotion></circle>
+
+  <!-- result -->
+  <g filter="url(#soft)">
+    <rect class="card" x="850" y="72" width="310" height="262" rx="18"/>
+  </g>
+  <text class="t" style="font-size:18px;font-weight:700" x="872" y="106">Recommendation</text>
+  <rect x="872" y="122" width="266" height="58" rx="10" fill="#10354F" stroke="#FF3B00" stroke-width="1.5"/>
+  <text class="t k" x="886" y="143" fill="#FF7A3D">MAIN MODEL</text>
+  <text class="t" x="886" y="167" font-size="16" font-weight="600">best fit for your use case</text>
+  <rect x="872" y="192" width="266" height="58" rx="10" fill="#10354F" stroke="#4FA3DC" stroke-width="1.5"/>
+  <text class="t k" x="886" y="213">LARGE FALLBACK</text>
+  <text class="t" x="886" y="237" font-size="16" font-weight="600">stronger, uses GPU + RAM</text>
+  <text class="t s" x="872" y="278">✓ source links · dates · confidence</text>
+  <text class="t s" x="872" y="302">✓ why this model, not the others</text>
+  <text class="t s" x="872" y="322" font-size="13" fill="#7FB3D8">daily check → suggested action</text>
+
+  <g filter="url(#soft)"><rect class="card" x="850" y="352" width="310" height="126" rx="18"/></g>
+  <text class="t" style="font-size:18px;font-weight:700" x="872" y="386">Safe switch in LocalAI</text>
+  <g class="t" font-size="14" font-weight="600">
+    <rect x="872" y="402" width="74" height="34" rx="17" fill="#1C76AD"/><text x="909" y="424" text-anchor="middle">load</text>
+    <rect x="968" y="402" width="84" height="34" rx="17" fill="#1C76AD"/><text x="1010" y="424" text-anchor="middle">warm up</text>
+    <rect x="1074" y="402" width="70" height="34" rx="17" fill="url(#orange)"/><text x="1109" y="424" text-anchor="middle">switch</text>
+  </g>
+  <path d="M946 419 L966 419 M1052 419 L1072 419" stroke="#9CCBEA" stroke-width="2.5" marker-end="url(#arr)"/>
+  <text class="t s" x="872" y="462" font-size="13">old models answer until ready · cancel</text>
+
+  <!-- footer -->
+  <text class="t s" x="40" y="526" font-size="15">Open source · Apache-2.0 · works with LocalAI</text>
+  <text class="t" x="1160" y="526" font-size="15" text-anchor="end" fill="#A9CBE3">a project by <tspan fill="#FF5A26" font-weight="700">2</tspan><tspan fill="#4FA3DC" font-weight="700">Solution</tspan></text>
+</svg>

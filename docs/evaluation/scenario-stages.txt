@@ -1,0 +1,8 @@
+baseline|baseline (pre-fix code)
+round1|after the fixes (round 1)
+round2|round 2 (consensus check on)
+round3|round 3 (architecture-aware)
+round4|round 4 (+ whichllm source)
+round5|round 5 (memory rules, close calls)
+round6|round 6 (GPU preference, variants need an advantage)
+shipped|shipped defaults (conservative, GPU-only reference)

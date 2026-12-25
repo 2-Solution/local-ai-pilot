@@ -1,0 +1,37 @@
+{
+  "_comment": "Scenario comparison (ADR 0009): every hardware profile x every use-case set x main-only / main+fallback. Unified memory is modelled as a GPU of 75 % of it plus 25 % RAM. Privacy (local only) is not a dimension: every proposal is local.",
+  "profiles": [
+    { "id": "cpu-16",        "gpus": [],                                          "ramGb": 16,  "ramBwGbs": 60 },
+    { "id": "cpu-32",        "gpus": [],                                          "ramGb": 32,  "ramBwGbs": 80 },
+    { "id": "cpu-64",        "gpus": [],                                          "ramGb": 64,  "ramBwGbs": 100 },
+    { "id": "gpu-8",         "gpus": [ { "vramGb": 8,  "bwGbs": 360 } ],          "ramGb": 32,  "ramBwGbs": 80 },
+    { "id": "gpu-12",        "gpus": [ { "vramGb": 12, "bwGbs": 450 } ],          "ramGb": 32,  "ramBwGbs": 80 },
+    { "id": "gpu-16",        "gpus": [ { "vramGb": 16, "bwGbs": 500 } ],          "ramGb": 64,  "ramBwGbs": 80 },
+    { "id": "gpu-24",        "gpus": [ { "vramGb": 24, "bwGbs": 1000 } ],         "ramGb": 64,  "ramBwGbs": 90 },
+    { "id": "gpu-32",        "gpus": [ { "vramGb": 32, "bwGbs": 1790 } ],         "ramGb": 128, "ramBwGbs": 90 },
+    { "id": "gpu-2x24",      "gpus": [ { "vramGb": 24, "bwGbs": 1000 }, { "vramGb": 24, "bwGbs": 1000 } ], "ramGb": 128, "ramBwGbs": 90 },
+    { "id": "gpu-48",        "gpus": [ { "vramGb": 48, "bwGbs": 960 } ],          "ramGb": 128, "ramBwGbs": 120 },
+    { "id": "gpu-80",        "gpus": [ { "vramGb": 80, "bwGbs": 3350 } ],         "ramGb": 256, "ramBwGbs": 200 },
+    { "id": "gpu-96",        "gpus": [ { "vramGb": 96, "bwGbs": 1790 } ],         "ramGb": 128, "ramBwGbs": 180 },
+    { "id": "workstation",   "gpus": [ { "vramGb": 95.6, "bwGbs": 1790, "name": "NVIDIA RTX PRO 6000 Blackwell Max-Q Workstation Edition" } ], "ramGb": 246, "ramBwGbs": 180,
+      "note": "this machine (dev workstation)" },
+    { "id": "unified-64",    "unified": true, "memoryGb": 64,  "bwGbs": 400 },
+    { "id": "unified-128",   "unified": true, "memoryGb": 128, "bwGbs": 800 }
+  ],
+  "useCaseSets": [
+    ["programming"], ["legal"], ["medical"], ["research"], ["data"], ["office"], ["creative"], ["support"],
+    ["programming", "data"], ["legal", "research"], ["office", "support", "creative"], []
+  ],
+  "references": {
+    "_comment": "The leaderboards that say what is best per use case (raw values, exact model match). Legal and medical have no usable leaderboard: their reference is the general one.",
+    "general":     [ "lmarena_overall", "eci" ],
+    "programming": [ "swe_bench_verified", "aider_polyglot", "lmarena_coding" ],
+    "data":        [ "bfcl_overall", "lmarena_overall" ],
+    "support":     [ "lmarena_non_english", "lmarena_overall" ],
+    "office":      [ "lmarena_overall", "lmarena_non_english" ],
+    "research":    [ "lmarena_longer_query", "fiction_live_bench", "eci" ],
+    "creative":    [ "lmarena_creative_writing" ],
+    "legal":       [ "lmarena_overall", "eci" ],
+    "medical":     [ "lmarena_overall", "eci" ]
+  }
+}

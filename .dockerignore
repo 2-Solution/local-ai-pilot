@@ -1,0 +1,9 @@
+.git
+**/bin
+**/obj
+tests
+TestResults
+data
+docs
+!docs/assets/local-ai-pilot-icon.svg
+examples
