@@ -24,3 +24,13 @@ models that spill into RAM; neither proposes a fallback.
    `fallback_unloads_main` with its GPU and RAM part, plan note `fallback_unloads_main`) so the caller knows that
    switching to it pauses the main model, and its speed is estimated from its own placement (the whole GPU first,
    the rest in RAM, a MoE's routed experts first). `FallbackMayUnloadMain=false` restores the old rule.
+2. **Main model in GPU + RAM.** On a GPU machine a main model that does not fit the GPU may put the rest into RAM
+   (`Weights:Ranking:MainMayUseRam`, default true) when its speed estimate from the real placement (ADR 0013: dense
+   layers or a MoE's routed experts in RAM) reaches `MinTokPerSec`; below `SoftSpeedTokPerSec` the existing soft speed
+   factor lowers its score. A model whose speed is unknown is never placed in RAM. At equal score the model fully on
+   the GPU ranks first. The filter `memory_split` states the split: GPU GB, RAM GB, whether experts sit in RAM, tok/s.
+3. **Tight memory.** Before a model is dropped for not fitting the GPU (CPU machine: the RAM), it is tried with a q8_0
+   KV cache (`KvCacheQ8`, default true), then with half the context, and so on down to `MinContextTokens` (default
+   8192); only then is the RAM spill of rule 2 tried. The chosen setting is part of the result (`load`: context, KV
+   cache, reduced; filter `load_settings`) so the caller can write it into the runtime's model config (LocalAI
+   `context_size`, `cache_type_k`/`cache_type_v`). vLLM models are sized by `gpu_memory_utilization` and never reduced.

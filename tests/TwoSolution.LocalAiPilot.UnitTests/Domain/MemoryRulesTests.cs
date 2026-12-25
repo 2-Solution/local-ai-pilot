@@ -50,9 +50,76 @@ public sealed class MemoryRulesTests
     public void ThePlanSaysWhenTheFallbackUnloadsTheMainModel()
     {
         var g = new[] { M("qwen3-32b", "General chat model", ["instruction-tuned"]), M("huge-moe-320b-a17b-instruct", size: "170GB") };
-        var p = Plan([], g, [], Gpu);
+        var p = Plan([], g, [], Gpu, weights: With(Weights.Default.Ranking with { MainMayUseRam = false }));
         p.Fallback!.Name.ShouldBe("huge-moe-320b-a17b-instruct");
         p.Notes.ShouldContain("fallback_unloads_main");
         p.FallbackBudgetGb.ShouldBe(184.0, 0.051);
+    }
+
+    // --- 2. the main model may spill into RAM --------------------------------------------------------------------
+
+    static readonly MachineTier Gpu8 = MachineTier.From([new GpuReading(8 * 1024, 0, "", 360)], 32, ramBwGbs: 80);
+
+    [Fact]
+    public void AMoeThatDoesNotFitTheGpuRunsWithItsExpertsInRam()
+    {
+        var g = new[] { M("moe-30b-a3b-instruct", size: "18GB"), M("dense-70b-instruct", size: "40GB") };
+        var ranked = Selection.Rank([], g, Gpu8);
+        var moe = ranked.Single(c => c.Name == "moe-30b-a3b-instruct");
+        moe.Placement!.RamGb.ShouldBeGreaterThan(0);
+        moe.TokS!.Value.ShouldBeGreaterThanOrEqualTo(Weights.Default.Ranking.MinTokPerSec);
+        var split = moe.Filters.Single(f => f.Code == "memory_split");
+        split.Params["experts_in_ram"].ShouldBe(true);
+        ((double)split.Params["gpu_gb"]!).ShouldBeGreaterThan(0);
+        // a dense 70b reads 40 GB per token, mostly from RAM: below the speed gate, never the main model
+        ranked.ShouldNotContain(c => c.Name == "dense-70b-instruct");
+        Selection.Rank([], g, Gpu8, Ctx(With(Weights.Default.Ranking with { MainMayUseRam = false }))).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void AnUnknownSpeedNeverSpillsIntoRam()
+    {
+        var g = new[] { M("mystery-model", size: "18GB"), M("mystery-small", size: "4GB") };
+        Names(Selection.Rank([], g, Gpu8)).ShouldBe(["mystery-small"]);
+    }
+
+    [Fact]
+    public void AtEqualQualityTheModelFullyOnTheGpuWins()
+    {
+        var g = new[] { M("alpha-moe-30b-a3b-instruct", size: "18GB"), M("beta-moe-30b-a3b-instruct", size: "5GB") };
+        var ranked = Selection.Rank([], g, Gpu8);
+        ranked[0].Name.ShouldBe("beta-moe-30b-a3b-instruct");
+        ranked[0].Placement!.RamGb.ShouldBe(0);
+    }
+
+    // --- 3. tight memory: smaller context and q8_0 KV cache before a weaker model --------------------------------
+
+    static readonly MachineTier Gpu24 = MachineTier.From([new GpuReading(24 * 1024)], 64);
+
+    [Fact]
+    public void ATightModelLoadsWithAQ8KvCacheBeforeAWeakerOneIsChosen()
+    {
+        var m = M("dense-32b-instruct", size: "17GB");
+        var fit = Memory.MainFit(m, Gpu24, mayUseRam: false);
+        fit.Fits.ShouldBeTrue();
+        fit.Reduced.ShouldBeTrue();
+        fit.KvCache.ShouldBe(Memory.KvQ8);
+        fit.Context.ShouldBe(Memory.DefaultContext);
+        var c = Selection.Rank([], [m], Gpu24).Single();
+        c.KvCache.ShouldBe(Memory.KvQ8);
+        c.LoadReduced.ShouldBeTrue();
+        c.Filters.ShouldContain(f => f.Code == "load_settings");
+    }
+
+    [Fact]
+    public void WithoutQ8TheContextIsHalvedDownToTheFloor()
+    {
+        var m = M("dense-32b-instruct", size: "17GB");
+        var fit = Memory.MainFit(m, Gpu24, mayUseRam: false, kvQ8: false);
+        fit.Fits.ShouldBeTrue();
+        fit.Context.ShouldBe(16384);
+        fit.KvCache.ShouldBe(Memory.KvF16);
+        Memory.MainFit(m, Gpu24, mayUseRam: false, minContext: 32768, kvQ8: false).Fits.ShouldBeFalse();
+        Memory.MainFit(M("dense-32b-instruct", size: "15GB"), Gpu24).Reduced.ShouldBeFalse();     // fits as configured
     }
 }

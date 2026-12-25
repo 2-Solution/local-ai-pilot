@@ -360,7 +360,9 @@ public sealed class ModelRulesTests
         (Selection.ParallelNote(new RuntimeSettings(false, 1))).ShouldBe("no_parallel");
         (Selection.ParallelNote(new RuntimeSettings(false, 0))).ShouldBeNull();
         var g = new[] { M("coder-32b", tags: ["coding"], size: "18GB"), M("moe-110b-a5b-instruct", size: "90GB") };
-        (Plan([], g, [], Gpu, settings: new RuntimeSettings(true)).Notes).ShouldContain("no_parallel");
+        // the main model stays on the GPU here (with RAM spill the 110b MoE would be the main model and no fallback is left)
+        var gpuOnly = Weights.Merge(Weights.Default, ranking: Weights.Default.Ranking with { MainMayUseRam = false });
+        (Plan([], g, [], Gpu, settings: new RuntimeSettings(true), weights: gpuOnly).Notes).ShouldContain("no_parallel");
     }
 
     [Fact]

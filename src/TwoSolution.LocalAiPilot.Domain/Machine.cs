@@ -178,6 +178,44 @@ public static class Memory
         return (gb, FitBand.Of(gb.Value, MainBudget(t)) != FitBand.TooTight);
     }
 
+    /// <summary>How a main model fits (ADR 0016): the need in GB, whether it fits, where it sits, the context and KV
+    /// cache it loads with, whether those had to be reduced, and whether it spills into RAM on a GPU machine.</summary>
+    public sealed record MainFitResult(double? Gb, bool Fits, Placement? Placement, int? Context, string KvCache, bool Reduced, bool Spills, double BudgetGb);
+
+    /// <summary>The main model's fit, in this order: on the GPU (on a CPU machine in RAM) as configured; there with a
+    /// q8_0 KV cache, then with half the context and so on down to `minContext` (a tight model keeps its quality
+    /// rather than losing to a weaker one); then - on a GPU machine, when `mayUseRam` - spread over the GPU and the RAM
+    /// with the configured context (the speed gate decides whether that is fast enough). Unknown size fits (the
+    /// runtime's own check decides at install).</summary>
+    public static MainFitResult MainFit(GalleryModel m, MachineTier t, ModelConfig? cfg = null, bool mayUseRam = true, int minContext = 8192, bool kvQ8 = true)
+    {
+        cfg ??= new ModelConfig();
+        var gpuOnly = MainBudget(t);
+        var full = Footprint(m, cfg, t);
+        var ctx0 = ContextOf(m, cfg);
+        var kv0 = cfg.KvBytes is { } kb && kb <= KvBytesQ8 ? KvQ8 : KvF16;
+        if (full is null) return new(null, true, null, null, kv0, false, false, gpuOnly);
+        if (FitBand.Of(full.Value, gpuOnly) != FitBand.TooTight)
+            return new(full, true, Place(full, t), ctx0, kv0, false, false, gpuOnly);
+        var vllm = cfg.Backend.Contains("vllm", StringComparison.OrdinalIgnoreCase);
+        if (!vllm)
+        {
+            var tries = new List<(int Ctx, double Kv)>();
+            if (kvQ8 && kv0 == KvF16) tries.Add((ctx0, KvBytesQ8));
+            for (var c = ctx0 / 2; c >= minContext; c /= 2) tries.Add((c, kvQ8 ? KvBytesQ8 : cfg.KvBytes ?? KvBytesF16));
+            foreach (var (c, kv) in tries)
+                if (Footprint(m, cfg with { KvBytes = kv }, t, c) is { } gb && FitBand.Of(gb, gpuOnly) != FitBand.TooTight)
+                    return new(gb, true, Place(gb, t), c, kv <= KvBytesQ8 ? KvQ8 : KvF16, true, false, gpuOnly);
+        }
+        if (mayUseRam && t.Gpus > 0 && !vllm)
+        {
+            var both = R1(t.GpuFree + t.RamUseGb);
+            if (FitBand.Of(full.Value, both) != FitBand.TooTight)
+                return new(full, true, Place(full, t), ctx0, kv0, false, true, both);
+        }
+        return new(full, false, null, ctx0, kv0, false, false, gpuOnly);
+    }
+
     /// <summary>The memory the fallback may take next to the main model: the GPU memory the main model leaves plus the
     /// RAM it leaves (operator decision 25.12.2026); on a CPU machine the RAM the main model leaves. Without a main model
     /// (`mainGb` 0) the whole GPU and RAM: what a fallback may take when it unloads the main model (ADR 0016).</summary>

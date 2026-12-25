@@ -140,7 +140,9 @@ public static class Selection
             var name = active is not null && variants.Contains(active) ? active : variants.Contains(gname) ? gname : variants.FirstOrDefault() ?? gname;
             if (seen.Contains(name) || exclude.Contains(name) || avoid.Any(a => ModelReading.SameModel(name, a) || ModelReading.SameModel(gname, a))) continue;
             var cfg = configs is not null && configs.TryGetValue(name, out var c) ? c : null;
-            var (size, ok) = Memory.Fit(m, t, cfg);
+            var rk = ctx.W.Ranking;
+            var fit = Memory.MainFit(m, t, cfg, rk.MainMayUseRam, rk.MinContextTokens, rk.KvCacheQ8);
+            var (size, ok) = (fit.Gb, fit.Fits);
             if (!ok) continue;
             // a download whose size nothing tells cannot be shown to fit: never proposed (the scenario comparison found
             // trillion-parameter models proposed for 8 GB GPUs); an installed one is on disk, the runtime knows it
@@ -155,9 +157,11 @@ public static class Selection
             var p = ModelReading.SizeParams(gname) ?? 0;
             var shape = Shapes.Of(m, p > 0 ? p : null, gname);
             double? activeB = shape.ActiveB;
-            var pl = Memory.Place(size, t);
-            var (tokS, conf) = Speed(m, name, shape, pl, t, ctx, cfg);
+            var pl = fit.Placement ?? Memory.Place(size, t);
+            var loadCfg = fit.KvCache == Memory.KvQ8 ? (cfg ?? new ModelConfig()) with { KvBytes = Memory.KvBytesQ8 } : cfg;
+            var (tokS, conf) = Speed(m, name, shape, pl, t, ctx, loadCfg);
             if (tokS is { } ts && ts < ctx.W.Ranking.MinTokPerSec && name != active) continue; // too slow to answer (the running one stays judged)
+            if (fit.Spills && tokS is null && name != active) continue;                         // RAM spill needs a known speed (ADR 0016)
             seen.Add(name);
             var (fam, ver) = ModelReading.Generation(gname);
             var (card, note) = ModelReading.QualityScore(m);
@@ -165,24 +169,29 @@ public static class Selection
             var score = Scoring.Score(name, m, Scoring.Estimate(share, tier, p, card), ctx, 0, tokS, p, caps);
             var filters = new List<Coded>
             {
-                Coded.Of("memory", ("need_gb", size), ("budget_gb", R1(Memory.MainBudget(t)))),
+                Coded.Of("memory", ("need_gb", size), ("budget_gb", R1(fit.BudgetGb))),
                 Coded.Of("not_unfit"),
                 Coded.Of("not_rated_bad"),
             };
             if (tokS is not null) filters.Add(Coded.Of("speed", ("tok_s", tokS), ("min", ctx.W.Ranking.MinTokPerSec)));
+            if (fit.Spills && pl is not null)
+                filters.Add(Coded.Of("memory_split", ("gpu_gb", pl.GpuGb), ("ram_gb", pl.RamGb), ("experts_in_ram", shape.IsMoe), ("tok_s", tokS)));
+            if (fit.Reduced) filters.Add(Coded.Of("load_settings", ("context", fit.Context), ("kv_cache", fit.KvCache)));
             outp.Add(new Candidate(name, gname, p, size, ModelReading.Sorted(caps.Where(c => c.Value.Value == CapabilityValue.Has).Select(c => c.Key)), share, m.Installed || variants.Count > 0, assumed,
                                    tier, card, note, fam, ver, score, filters)
             {
                 ActiveB = activeB, TokS = tokS, SpeedConfidence = conf, Context = ctxLen, ReleaseDate = m.ReleaseDate,
                 ShowsUseCase = assumed || Capabilities.Shows(caps, cats, ctx.W),
-                FitBand = size is { } sg ? Domain.FitBand.Of(sg, Memory.MainBudget(t)) : null,
+                FitBand = size is { } sg ? Domain.FitBand.Of(sg, fit.BudgetGb) : null,
+                Placement = pl, LoadContext = fit.Context, KvCache = fit.KvCache, LoadReduced = fit.Reduced,
             });
         }
         // a model that shows nothing, or none of the use cases' abilities, ranks below the others - unless a benchmark
         // knows it (the catalog's strongest models often carry no tags at all); ties: the newer generation, then installed
         return [.. Pareto(outp).OrderBy(x => x.Tier == "plain" && x.Score.EstimateOnly)
                        .ThenBy(x => cats.Count > 0 && !x.ShowsUseCase && x.Score.EstimateOnly)
-                       .ThenByDescending(x => x.Strength).ThenByDescending(x => ModelReading.VersionNumber(x.Version))
+                       .ThenByDescending(x => x.Strength).ThenBy(x => x.Placement?.RamGb > 0)        // equal quality: fully on the GPU wins
+                       .ThenByDescending(x => ModelReading.VersionNumber(x.Version))
                        .ThenByDescending(x => x.Installed).ThenBy(x => x.Name, StringComparer.Ordinal)];
     }
 
@@ -327,7 +336,7 @@ public static class Selection
         if (i.Gallery.Count == 0) notes.Add("gallery_unavailable");
         if (main is null) notes.Add("no_candidate");
         var mainGb = main?.SizeGb ?? 0;
-        if (main is not null) main = main with { Placement = Memory.Place(mainGb > 0 ? mainGb : null, t) };
+        if (main is not null) main = main with { Placement = main.Placement ?? Memory.Place(mainGb > 0 ? mainGb : null, t) };
         var mainGpu = main?.Placement?.GpuGb ?? 0;
         var mainRam = main?.Placement?.RamGb ?? 0;
         var (fb, fbEstOnly) = FallbackOf(cats, i.Installed, t, main?.Name, ctx, i.Exclude, i.Gallery, mainGpu, main?.ParamsB ?? 0,
