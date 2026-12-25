@@ -135,6 +135,16 @@ public static class Explanation
                                 e.Source.License, Deciding: s.Deciding == "benchmark" && ReferenceEquals(e, top),
                                 Category: e.Source.Category, Origin: e.Source.Origin, Attribution: e.Source.Attribution,
                                 UseCaseWeight: s.ProfileWeights.TryGetValue(e.Benchmark, out var uw) ? Math.Round(uw, 3) : null, SourceWeight: e.Source.Weight));
+        // the consensus check (ADR 0012): downweighted values name it, excluded values of this model are listed
+        foreach (var e in s.Evidence.Where(e => e.Consensus is not null))
+            outp.Add(new Signal("consensus_downweighted", e.Source.Id, e.Source.Name, e.Benchmark, e.Row.Model, e.Row.Raw, e.Scaled,
+                                string.IsNullOrEmpty(e.Row.Url) ? e.Source.Url : e.Row.Url, Label: e.Consensus, Category: "consensus", Origin: e.Source.Origin));
+        if (book is not null)
+            foreach (var (row, dim, value, v) in book.ExcludedFor(ModelIdentity.Of(c.Name, GalleryModel.Named(c.Gallery))))
+                outp.Add(new Signal("consensus_excluded", row.SourceId, book.Sources.TryGetValue(row.SourceId, out var bs) ? bs.Name : row.SourceId,
+                                    row.Benchmark, row.Model, row.Raw, value, string.IsNullOrEmpty(row.Url) ? bs?.Url : row.Url,
+                                    Label: $"value from {bs?.Name ?? row.SourceId} ({dim}) {v.Reason}: {string.Join(", ", v.OtherSources)}",
+                                    Category: "consensus", Origin: bs?.Origin));
         if (s.CuratedOnly is { } co)
             outp.Add(new Signal("capability_only_curated", Label: $"Only the LocalAI gallery classifies this model for {co.UseCase} ({co.Evidence.Evidence}); no independent benchmark yet",
                                 Url: co.Evidence.Url, Value: s.CapabilityBonus, Category: "capability", Origin: SourceOrigin.Curated, Benchmark: co.UseCase));

@@ -166,7 +166,11 @@ public static class ScaleFitting
 
 /// <summary>One value the score of a model rests on: the benchmark, the row it came from, its value on the common
 /// scale, the evidence tier and its weight.</summary>
-public sealed record Evidence(string Benchmark, BenchmarkRow Row, BenchmarkSource Source, double Scaled, string Tier, double TierWeight, string MatchedAs);
+public sealed record Evidence(string Benchmark, BenchmarkRow Row, BenchmarkSource Source, double Scaled, string Tier, double TierWeight, string MatchedAs)
+{
+    /// <summary>The consensus check downweighted this value (ADR 0012): why.</summary>
+    public string? Consensus { get; init; }
+}
 
 /// <summary>A snapshot's values on the common scale, looked up by evidence tier (ADR 0002 step 5).</summary>
 public sealed class BenchmarkBook
@@ -186,7 +190,18 @@ public sealed class BenchmarkBook
     public string? Anchor { get; }
     public IReadOnlyList<string> Unscaled { get; }
 
-    public BenchmarkBook(string date, IEnumerable<BenchmarkSource> sources, IEnumerable<BenchmarkRow> rows, IReadOnlyList<string>? anchors = null)
+    readonly Dictionary<BenchmarkRow, ConsensusVerdict> verdicts = [];
+    readonly List<(BenchmarkRow Row, string Dimension, double Value, ConsensusVerdict Verdict)> verdictLog = [];
+
+    /// <summary>The consensus verdicts (ADR 0012): per value that was downweighted or excluded, why.</summary>
+    public IReadOnlyDictionary<BenchmarkRow, ConsensusVerdict> Verdicts => verdicts;
+    /// <summary>Every verdict with its dimension and the source's value there (explanations, the scenario report).</summary>
+    public IReadOnlyList<(BenchmarkRow Row, string Dimension, double Value, ConsensusVerdict Verdict)> VerdictLog => verdictLog;
+    /// <summary>Per source: values the consensus check could judge, downweighted, excluded.</summary>
+    public IReadOnlyDictionary<string, ConsensusStats> ConsensusBySource { get; private set; } = new Dictionary<string, ConsensusStats>();
+
+    public BenchmarkBook(string date, IEnumerable<BenchmarkSource> sources, IEnumerable<BenchmarkRow> rows, IReadOnlyList<string>? anchors = null,
+                         Weights? weights = null)
     {
         Date = date;
         Sources = sources.GroupBy(s => s.Id).ToDictionary(g => g.Key, g => Frozen(g.First(), date));
@@ -217,7 +232,48 @@ public sealed class BenchmarkBook
                 l.Add((lk.Size, e));
             }
         }
+        CheckConsensus(weights ?? Weights.Default);
     }
+
+    /// <summary>The cross-source consensus check (ADR 0012): per model and capability dimension, each source's value
+    /// (the mean of its benchmarks there) against the other sources'.</summary>
+    void CheckConsensus(Weights w)
+    {
+        var s = w.Consensus;
+        var stats = new Dictionary<string, (int C, int D, int E)>();
+        if (!s.Enabled) return;
+        var generalIds = w.GeneralProfile.Select(g => g.Benchmark).ToHashSet();
+        var ownProfiles = w.Profiles.Values.Select(p => p.Select(x => x.Benchmark).Where(b => !generalIds.Contains(b)).ToHashSet()).Where(p => p.Count > 0).ToList();
+        var entries = byBenchmark.SelectMany(b => b.Value.Select(m => (Benchmark: b.Key, Model: m.Key, E: m.Value)));
+        foreach (var model in entries.GroupBy(x => x.Model))
+        {
+            var measured = model.Select(x => x.Benchmark).ToHashSet();
+            foreach (var dim in model.GroupBy(x => Consensus.DimensionOf(x.Benchmark)))
+            {
+                var perSource = dim.GroupBy(x => x.E.Row.SourceId).Select(g => (Source: g.Key, Value: g.Average(x => x.E.Scaled), Rows: g.ToList())).ToList();
+                if (perSource.Count - 1 < s.MinSources) continue;
+                foreach (var me in perSource)
+                {
+                    var others = perSource.Where(o => o.Source != me.Source).Select(o => (o.Source, o.Value)).ToList();
+                    // the only value a use case has: its benchmark is the only one of a use-case profile that measured the model
+                    var only = me.Rows.Any(r => ownProfiles.Any(p => p.Contains(r.Benchmark) && p.Count(measured.Contains) == 1));
+                    var v = Consensus.Judge(me.Value, others, s, only);
+                    var (c, d, x) = stats.GetValueOrDefault(me.Source);
+                    stats[me.Source] = (c + 1, d + (v is { Excluded: false } ? 1 : 0), x + (v is { Excluded: true } ? 1 : 0));
+                    if (v is null) continue;
+                    verdictLog.Add((me.Rows[0].E.Row, dim.Key, Math.Round(me.Value, 1), v));
+                    foreach (var r in me.Rows) verdicts[r.E.Row] = v;
+                }
+            }
+        }
+        ConsensusBySource = stats.ToDictionary(k => k.Key, k => new ConsensusStats(k.Value.C, k.Value.D, k.Value.E));
+    }
+
+    /// <summary>The excluded values of a model (its direct names) with their verdicts, for the explanation.</summary>
+    public IReadOnlyList<(BenchmarkRow Row, string Dimension, double Value, ConsensusVerdict Verdict)> ExcludedFor(ModelIdentity id)
+        => [.. verdictLog.Where(x => x.Verdict.Excluded && id.DirectKeys.Contains(ModelKey.Normalize(x.Row.Model)))];
+
+    bool Excluded(Entry e) => verdicts.TryGetValue(e.Row, out var v) && v.Excluded;
 
     static void Add(Dictionary<string, Dictionary<string, Entry>> d, string b, string key, Entry e)
     {
@@ -247,18 +303,18 @@ public sealed class BenchmarkBook
     {
         if (!byBenchmark.TryGetValue(benchmark, out var direct)) return null;
         foreach (var k in id.DirectKeys)
-            if (direct.TryGetValue(k, out var e)) return Make(benchmark, e, EvidenceTier.Direct, EvidenceTier.DirectWeight, k, newerGenerations);
+            if (direct.TryGetValue(k, out var e) && !Excluded(e)) return Make(benchmark, e, EvidenceTier.Direct, EvidenceTier.DirectWeight, k, newerGenerations);
         foreach (var k in id.BaseKeys)
-            if (direct.TryGetValue(k, out var e) && EvidenceTier.WithinRatio(id.ParamsB, ModelKey.SizeOf(e.Row.Model)))
+            if (direct.TryGetValue(k, out var e) && !Excluded(e) && EvidenceTier.WithinRatio(id.ParamsB, ModelKey.SizeOf(e.Row.Model)))
                 return Make(benchmark, e, EvidenceTier.BaseModel, EvidenceTier.BaseModelWeight, k, newerGenerations);
         if (byVariant.TryGetValue(benchmark, out var variants))
             foreach (var k in id.DirectKeys.Select(ModelKey.VariantKey).Distinct())
-                if (variants.TryGetValue(k, out var e) && EvidenceTier.WithinRatio(id.ParamsB, ModelKey.SizeOf(e.Row.Model)))
+                if (variants.TryGetValue(k, out var e) && !Excluded(e) && EvidenceTier.WithinRatio(id.ParamsB, ModelKey.SizeOf(e.Row.Model)))
                     return Make(benchmark, e, EvidenceTier.Variant, EvidenceTier.VariantWeight, k, newerGenerations);
         foreach (var name in id.DirectKeys)
         {
             if (ModelKey.LineKey(name) is not { } lk || !byLine.TryGetValue(benchmark + "|" + lk.Line, out var line)) continue;
-            var near = line.Where(x => x.Size / lk.Size is >= EvidenceTier.MinSizeRatio and <= EvidenceTier.MaxSizeRatio).ToList();
+            var near = line.Where(x => !Excluded(x.E) && x.Size / lk.Size is >= EvidenceTier.MinSizeRatio and <= EvidenceTier.MaxSizeRatio).ToList();
             if (near.Count == 0) continue;
             var below = near.Where(x => x.Size <= lk.Size).OrderByDescending(x => x.Size).FirstOrDefault();
             var above = near.Where(x => x.Size >= lk.Size).OrderBy(x => x.Size).FirstOrDefault();
@@ -284,7 +340,9 @@ public sealed class BenchmarkBook
         var scaled = e.Scaled;
         if (src.Frozen && newerGenerations > 0)
             scaled = Math.Round(scaled * Math.Max(DemotionFloor, 1 - DemotionPerGeneration * newerGenerations), 2, MidpointRounding.ToEven);
-        return new Evidence(benchmark, e.Row, src, scaled, tier, weight, matchedAs);
+        string? note = null;
+        if (verdicts.TryGetValue(e.Row, out var v) && !v.Excluded) { weight = Math.Round(weight * v.Factor, 3, MidpointRounding.ToEven); note = $"value from {src.Name} {v.Reason}"; }
+        return new Evidence(benchmark, e.Row, src, scaled, tier, weight, matchedAs) { Consensus = note };
     }
 }
 

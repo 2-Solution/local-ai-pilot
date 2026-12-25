@@ -198,7 +198,29 @@ public static class Scoring
         if (ctx.Book is { IsEmpty: false } book) bfcl = book.Lookup(BenchmarkCatalog.Bfcl, ModelIdentity.Of(name, m), NewerGenerations(m.Name, ctx.FamilyVersions));
         string? probe = null;
         ctx.ToolProbes?.TryGetValue(name, out probe);
-        return Capabilities.Merge(Capabilities.Of(m, ctx.W, probe, bfcl));
+        var all = Capabilities.Of(m, ctx.W, probe, bfcl).ToList();
+        if (ctx.Book is { IsEmpty: false } b) all.AddRange(Overruled(name, m, all, b, ctx.W.Consensus).ToList());
+        return Capabilities.Merge(all);
+    }
+
+    /// <summary>The consensus check on capability claims (ADR 0012): a LocalAI tag or vendor claim of an ability stops
+    /// counting when at least Majority of the benchmarks that measured the ability on the model itself place it in the
+    /// bottom quartile; the verdict is independent evidence "unknown" that outranks the claim.</summary>
+    public static IEnumerable<CapabilityEvidence> Overruled(string name, GalleryModel m, IReadOnlyList<CapabilityEvidence> evidence, BenchmarkBook book, ConsensusSettings s)
+    {
+        if (!s.Enabled) yield break;
+        var id = ModelIdentity.Of(name, m);
+        foreach (var ability in evidence.Where(e => e.Value == CapabilityValue.Has && e.Origin is SourceOrigin.Curated or SourceOrigin.Vendor)
+                                        .Select(e => e.Ability).Distinct())
+        {
+            var measured = Consensus.BenchmarksOf(ability).Select(bm => book.Lookup(bm, id)).OfType<Evidence>()
+                                    .Where(e => e.Tier == EvidenceTier.Direct).ToList();
+            var (weak, low, total) = Consensus.Weak([.. measured.Select(e => e.Scaled)], s);
+            if (!weak) continue;
+            yield return new CapabilityEvidence(ability, CapabilityValue.Unknown, SourceOrigin.Independent,
+                $"consensus: {low} of {total} benchmarks place it in the bottom quartile ({string.Join(", ", measured.Select(e => $"{e.Benchmark} {e.Scaled:0}"))}); the claim does not count",
+                measured.FirstOrDefault()?.Row.Url);
+        }
     }
 
     /// <summary>The share of the used benchmark weight that measured the model itself (direct or vendor rows, not a

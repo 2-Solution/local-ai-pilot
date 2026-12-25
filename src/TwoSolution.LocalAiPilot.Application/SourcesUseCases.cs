@@ -15,6 +15,7 @@ public sealed class ListSourcesUseCase(PilotPorts ports)
         var snap = await ports.Store.LoadSnapshotAsync(ct);
         var w = ports.Weights;
         var outp = new List<SourceStatusData>();
+        var consensus = Loader.Book(Loader.Current(snap, ports.Sources), w)?.ConsensusBySource;
         foreach (var cs in ports.Sources.Sources)
         {
             var kinds = await SourceReader.KindsAsync(cs, ct);
@@ -30,7 +31,10 @@ public sealed class ListSourcesUseCase(PilotPorts ports)
             var o = m?.Origin ?? "unknown";
             outp.Add(new SourceStatusData(cs.Id, m?.Name ?? cs.Id, kinds, o, cs.Enabled, cs.BuiltIn, cs.BuiltIn ? null : cs.Url, m?.License,
                 m?.Attribution, m?.Homepage, kinds.Contains(SourceKinds.Benchmark) ? w.SourceWeight(o, cs.Weight) : null, m?.Frozen == true,
-                m?.Updated, cs.Note, last, rows, dropped, run?.Unmapped ?? 0, error ?? run?.Error, cs.Host, cs.HostOverridden));
+                m?.Updated, cs.Note, last, rows, dropped, run?.Unmapped ?? 0, error ?? run?.Error, cs.Host, cs.HostOverridden)
+            {
+                Consensus = consensus is not null && consensus.TryGetValue(cs.Id, out var c) ? new ConsensusStatusData(c.Checked, c.Downweighted, c.Excluded) : null,
+            });
         }
         foreach (var (id, name) in new[] { ("own-runs", "Own run statistics"), ("own-tool-probe", "Tool-call probe"), ("own-ratings", "User ratings") })
             outp.Add(new SourceStatusData(id, name, ["signal"], SourceOrigins.Own, true, true, null, null, null, null, w.OriginWeight(SourceOrigins.Own),
@@ -160,12 +164,18 @@ public sealed class WeightsUseCase(PilotPorts ports)
         var rk = s.Ranking;
         var ranking = rk is null ? null : new RankingWeights(rk.SwitchMargin ?? d.Ranking.SwitchMargin, rk.GoodMargin ?? d.Ranking.GoodMargin,
             rk.MinTokPerSec ?? d.Ranking.MinTokPerSec, rk.SoftSpeedTokPerSec ?? d.Ranking.SoftSpeedTokPerSec);
+        var cs = s.Consensus;
+        var dc = d.Consensus;
+        var consensus = cs is null ? null : new ConsensusSettings(cs.Enabled ?? dc.Enabled, cs.MinSources ?? dc.MinSources, cs.Majority ?? dc.Majority,
+            cs.MinRobustZ ?? dc.MinRobustZ, cs.MinPointGap ?? dc.MinPointGap, (cs.Mode ?? dc.Mode).ToLowerInvariant(), cs.DownweightFactor ?? dc.DownweightFactor,
+            cs.WeakBelow ?? dc.WeakBelow, cs.CapabilityMinBenchmarks ?? dc.CapabilityMinBenchmarks, cs.SourceFindingRate ?? dc.SourceFindingRate,
+            cs.SourceFindingMin ?? dc.SourceFindingMin);
         static IReadOnlyDictionary<string, double> Low(Dictionary<string, double> d) => d.ToDictionary(x => x.Key.ToLowerInvariant(), x => x.Value);
         return Weights.Merge(d, s.Origins,
             s.UseCases?.Where(k => k.Value.Benchmarks is not null).ToDictionary(k => k.Key.ToLowerInvariant(), k => Low(k.Value.Benchmarks!)),
             signals, s.Quantization, ranking, s.Anchors, s.FrozenCaps,
             s.UseCases?.Where(k => k.Value.Abilities is not null).ToDictionary(k => k.Key.ToLowerInvariant(), k => Low(k.Value.Abilities!)),
-            s.Tags?.ToDictionary(k => k.Key.ToLowerInvariant(), k => (k.Value ?? "").ToLowerInvariant()));
+            s.Tags?.ToDictionary(k => k.Key.ToLowerInvariant(), k => (k.Value ?? "").ToLowerInvariant()), consensus);
     }
 
     public WeightsData Execute()
@@ -184,6 +194,17 @@ public sealed class WeightsUseCase(PilotPorts ports)
         {
             ["switch_margin"] = w.Ranking.SwitchMargin, ["good_margin"] = w.Ranking.GoodMargin,
             ["min_tok_per_sec"] = w.Ranking.MinTokPerSec, ["soft_speed_tok_per_sec"] = w.Ranking.SoftSpeedTokPerSec,
-        }, w.Anchors, error) { Abilities = w.Abilities, Tags = w.Tags };
+        }, w.Anchors, error)
+        {
+            Abilities = w.Abilities, Tags = w.Tags,
+            Consensus = new Dictionary<string, object>
+            {
+                ["enabled"] = w.Consensus.Enabled, ["min_sources"] = w.Consensus.MinSources, ["majority"] = w.Consensus.Majority,
+                ["min_robust_z"] = w.Consensus.MinRobustZ, ["min_point_gap"] = w.Consensus.MinPointGap, ["mode"] = w.Consensus.Mode,
+                ["downweight_factor"] = w.Consensus.DownweightFactor, ["weak_below"] = w.Consensus.WeakBelow,
+                ["capability_min_benchmarks"] = w.Consensus.CapabilityMinBenchmarks, ["source_finding_rate"] = w.Consensus.SourceFindingRate,
+                ["source_finding_min"] = w.Consensus.SourceFindingMin,
+            },
+        };
     }
 }

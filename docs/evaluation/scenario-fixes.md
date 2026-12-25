@@ -1,3 +1,11 @@
+**Rounds** (ADR 0009: fix general causes, re-run, until no outlier is left or each remaining one has a concrete reason):
+
+| round | gross outliers | causes fixed |
+|---|---|---|
+| baseline | 88 | - (pre-fix code; the first draft of the outlier definition counted 105, the final definition 88) |
+| 1 | 10 | the eight causes below |
+| 2 | 10 | cross-source consensus check (ADR 0012): no value on the recorded data is fundamentally wrong by the rule and no capability claim is overruled - with the built-in sources no model has four sources in one dimension, so the check has nothing to judge yet; all ten remaining outliers have a concrete reason (below), the loop ends |
+
 Each fix has a unit test in `tests/TwoSolution.LocalAiPilot.UnitTests/Domain/ScenarioFixTests.cs` that fails without it.
 
 1. **A model of unknown size is not proposed.** Four frontier MoE models (Kimi K2.6, GLM 5.2, DeepSeek V3.2/V4 Pro)

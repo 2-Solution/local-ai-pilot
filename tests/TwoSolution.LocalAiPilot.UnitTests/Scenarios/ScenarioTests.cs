@@ -15,25 +15,38 @@ public sealed class ScenarioTests
     public async Task NoGrossOutlierAgainstTheLeaderboards()
     {
         var ct = TestContext.Current.CancellationToken;
-        var h = await ScenarioHarness.LoadAsync(ct: ct);
+        // LAP_SCENARIO_CONSENSUS=off reproduces the round before the consensus check (ADR 0012)
+        var weights = Environment.GetEnvironmentVariable("LAP_SCENARIO_CONSENSUS") == "off"
+            ? Weights.Default with { ConsensusRules = new ConsensusSettings(Enabled: false) } : Weights.Default;
+        var h = await ScenarioHarness.LoadAsync(weights, ct);
         h.Gallery.Count.ShouldBeGreaterThan(1000);
         h.Book.ShouldNotBeNull();
-        var outcomes = h.Profiles.SelectMany(p => h.UseCaseSets.Select(c => h.Run(p, c))).ToList();
+        var outcomes = h.Profiles.SelectMany(p => h.UseCaseSets.Select(c => h.Run(p, c, weights))).ToList();
         outcomes.Count.ShouldBe(h.Profiles.Count * h.UseCaseSets.Count);
 
+        // LAP_SCENARIO_REPORT writes the report; its columns are the stored stages (scenario-<stage>.json next to it,
+        // in the order of scenario-stages.txt: "file|label" per line) plus this run. LAP_SCENARIO_STAGE=<name> stores
+        // this run as a stage.
         var report = Environment.GetEnvironmentVariable("LAP_SCENARIO_REPORT");
         if (!string.IsNullOrWhiteSpace(report))
         {
             var dir = Path.GetDirectoryName(Path.GetFullPath(report, FakeHttp.Repo()))!;
             Directory.CreateDirectory(dir);
-            var baselineFile = Path.Combine(dir, "scenario-baseline.json");
-            var baseline = Environment.GetEnvironmentVariable("LAP_SCENARIO_BASELINE") == "write" || !File.Exists(baselineFile)
-                ? outcomes : System.Text.Json.JsonSerializer.Deserialize<List<ScenarioHarness.Outcome>>(await File.ReadAllTextAsync(baselineFile, ct), Json)!;
-            if (Environment.GetEnvironmentVariable("LAP_SCENARIO_BASELINE") == "write")
-                await File.WriteAllTextAsync(baselineFile, System.Text.Json.JsonSerializer.Serialize(outcomes, Json), ct);
+            if (Environment.GetEnvironmentVariable("LAP_SCENARIO_STAGE") is { Length: > 0 } stage)
+                await File.WriteAllTextAsync(Path.Combine(dir, $"scenario-{stage}.json"), System.Text.Json.JsonSerializer.Serialize(outcomes, Json), ct);
+            var stages = new List<(string, IReadOnlyList<ScenarioHarness.Outcome>)>();
+            var stagesFile = Path.Combine(dir, "scenario-stages.txt");
+            foreach (var line in File.Exists(stagesFile) ? await File.ReadAllLinesAsync(stagesFile, ct) : [])
+            {
+                var parts = line.Split('|', 2);
+                var f = Path.Combine(dir, $"scenario-{parts[0].Trim()}.json");
+                if (parts.Length == 2 && File.Exists(f))
+                    stages.Add((parts[1].Trim(), System.Text.Json.JsonSerializer.Deserialize<List<ScenarioHarness.Outcome>>(await File.ReadAllTextAsync(f, ct), Json)!));
+            }
+            stages.Add(("current code (round 2: consensus check on)", outcomes));
             var fixesFile = Path.Combine(dir, "scenario-fixes.md");
             var fixes = File.Exists(fixesFile) ? await File.ReadAllTextAsync(fixesFile, ct) : "None yet.";
-            await File.WriteAllTextAsync(Path.GetFullPath(report, FakeHttp.Repo()), ScenarioHarness.Report(baseline, outcomes, fixes), ct);
+            await File.WriteAllTextAsync(Path.GetFullPath(report, FakeHttp.Repo()), ScenarioHarness.Report(stages, fixes, h.Book, h.OverruledClaims(weights)), ct);
         }
         outcomes.Count(o => o.Outlier is not null).ShouldBeLessThanOrEqualTo(AcceptedOutliers,
             string.Join("\n", outcomes.Where(o => o.Outlier is not null).Select(o => $"{o.Profile} {string.Join("+", o.UseCases)}: {o.Outlier}")));

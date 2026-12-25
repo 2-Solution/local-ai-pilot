@@ -73,7 +73,7 @@ internal static class Loader
         if (s is null || s.Sources.Count == 0) return null;
         w ??= Weights.Default;
         var src = s.Sources.Select(x => Mapping.ToDomain(x, w)).ToList();
-        var book = new BenchmarkBook(s.Fetched, src.Select(x => x.Source), src.SelectMany(x => x.Rows), w.Anchors);
+        var book = new BenchmarkBook(s.Fetched, src.Select(x => x.Source), src.SelectMany(x => x.Rows), w.Anchors, w);
         return book.IsEmpty ? null : book;
     }
 

@@ -26,7 +26,7 @@ public sealed record FindingInput(
 
 /// <summary>The findings rules (ADR 0002): better proposal, fallback missing or dominated, broken tool calls of what
 /// runs, a failed or stuck switch, poor own run statistics or a bad rating of the active model, a stale snapshot or a
-/// refused refresh, the catalog not connected.</summary>
+/// refused refresh, the catalog not connected, a source the consensus check excludes unusually often.</summary>
 public static class Findings
 {
     public const string Info = "info", Warning = "warning", Critical = "critical";
@@ -139,6 +139,17 @@ public static class Findings
             outp.Add(Make("snapshot_stale", Info, "The benchmark snapshot is stale",
                 i.SnapshotFetched is null ? "No benchmark snapshot yet; the proposal rests on estimates." : $"The benchmark snapshot is from {i.SnapshotFetched}.",
                 cats, [], new FindingAction("refresh-benchmarks"), [i.SnapshotFetched ?? "none"], null, ("fetched", i.SnapshotFetched)));
+
+        // a source whose values the consensus check excludes unusually often is likely broken or stale (ADR 0012)
+        if (i.Book is { } book)
+        {
+            var cs = (i.Weights ?? Domain.Weights.Default).Consensus;
+            foreach (var (src, st) in book.ConsensusBySource.OrderBy(x => x.Key, StringComparer.Ordinal))
+                if (st.Excluded >= cs.SourceFindingMin && st.ExclusionRate >= cs.SourceFindingRate)
+                    outp.Add(Make("source_suspect", Warning, $"Source {src} disagrees with the other sources unusually often",
+                        $"{st.Excluded} of {st.Checked} values of {src} that other sources also measured deviate grossly from them and were excluded; the source may be broken or stale.",
+                        cats, [], new FindingAction("refresh-benchmarks"), [src, book.Date], null, ("source", src), ("excluded", st.Excluded), ("checked", st.Checked)));
+        }
         return outp;
     }
 

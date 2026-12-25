@@ -25,8 +25,12 @@ public sealed record Weights(
     IReadOnlyList<string> Anchors,
     IReadOnlyDictionary<string, double>? FrozenCaps = null,
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? AbilityWeights = null,
-    IReadOnlyDictionary<string, string>? TagTable = null)
+    IReadOnlyDictionary<string, string>? TagTable = null,
+    ConsensusSettings? ConsensusRules = null)
 {
+    /// <summary>The cross-source consensus check (ADR 0012).</summary>
+    public ConsensusSettings Consensus => ConsensusRules ?? new ConsensusSettings();
+
     /// <summary>Per use case the weight per ability (capability fit).</summary>
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Abilities => AbilityWeights ?? Capabilities.DefaultAbilities();
 
@@ -72,7 +76,8 @@ public sealed record Weights(
         IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? useCases = null, SignalWeights? signals = null,
         IReadOnlyDictionary<string, double>? quantization = null, RankingWeights? ranking = null, IReadOnlyList<string>? anchors = null,
         IReadOnlyDictionary<string, double>? frozenCaps = null,
-        IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? abilities = null, IReadOnlyDictionary<string, string>? tags = null)
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>>? abilities = null, IReadOnlyDictionary<string, string>? tags = null,
+        ConsensusSettings? consensus = null)
     {
         static Dictionary<string, double> Over(IReadOnlyDictionary<string, double> a, IReadOnlyDictionary<string, double>? o)
         {
@@ -89,7 +94,8 @@ public sealed record Weights(
         var tg = new Dictionary<string, string>(b.Tags, StringComparer.OrdinalIgnoreCase);
         foreach (var (k, v) in tags ?? new Dictionary<string, string>()) { if (string.IsNullOrWhiteSpace(v)) tg.Remove(k); else tg[k] = v; }
         return new Weights(Over(b.Origins, origins), uc, signals ?? b.Signals, Over(b.Quantization, quantization), ranking ?? b.Ranking,
-                           anchors is { Count: > 0 } ? anchors : b.Anchors, Over(b.FrozenCaps ?? new Dictionary<string, double>(), frozenCaps), ab, tg);
+                           anchors is { Count: > 0 } ? anchors : b.Anchors, Over(b.FrozenCaps ?? new Dictionary<string, double>(), frozenCaps), ab, tg,
+                           consensus ?? b.ConsensusRules);
     }
 
     /// <summary>The range checks (an invalid set is refused, the last valid one stays).</summary>
@@ -140,6 +146,7 @@ public sealed record Weights(
         if (r.SwitchMargin is < 0 or > 50 || r.GoodMargin is < 0 or > 50) e.Add("Weights:Ranking:SwitchMargin/GoodMargin: must be between 0 and 50");
         if (r.MinTokPerSec is < 0.5 or > 100) e.Add("Weights:Ranking:MinTokPerSec: must be between 0.5 and 100");
         if (r.SoftSpeedTokPerSec < r.MinTokPerSec || r.SoftSpeedTokPerSec > 200) e.Add("Weights:Ranking:SoftSpeedTokPerSec: must be between MinTokPerSec and 200");
+        e.AddRange(Consensus.Validate());
         return e;
     }
 }

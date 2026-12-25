@@ -272,10 +272,28 @@ public sealed class ScenarioHarness
 
     // --- the report --------------------------------------------------------------------------------------------------
 
-    public static string Report(IReadOnlyList<Outcome> before, IReadOnlyList<Outcome> after, string fixes)
+    /// <summary>The capability claims the consensus check overrules on the recorded data (ADR 0012): model, ability, why.</summary>
+    public IReadOnlyList<string> OverruledClaims(Weights? w = null)
+    {
+        if (Book is null) return [];
+        w ??= Weights.Default;
+        var outp = new List<string>();
+        foreach (var m in Gallery)
+        {
+            var ev = Capabilities.Of(m, w).ToList();
+            foreach (var o in Scoring.Overruled(m.Name, m, ev, Book, w.Consensus))
+                outp.Add($"{m.Name} · {o.Ability}: {o.Evidence}");
+        }
+        return outp;
+    }
+
+    public static string Report(IReadOnlyList<(string Label, IReadOnlyList<Outcome> O)> stages, string fixes, BenchmarkBook? book,
+                                IReadOnlyList<string>? overruled = null)
     {
         static string Cases(IReadOnlyList<string> c) => c.Count == 0 ? "(none)" : string.Join("+", c);
         static string F(double? v) => v is null ? "–" : v.Value.ToString("0", CultureInfo.InvariantCulture);
+        var before = stages[0].O;
+        var after = stages[^1].O;
         var sb = new StringBuilder();
         sb.AppendLine("# Scenario comparison: LocalAiPilot against the leaderboards");
         sb.AppendLine();
@@ -285,14 +303,40 @@ public sealed class ScenarioHarness
         sb.AppendLine();
         sb.AppendLine("**Gross outlier** (any of): no main model although fitting reference models exist; the main model is not known to fit the machine (size unknown, or more than 25 % over the reference's memory or speed rule); our main model is beyond #10 of the reference *and* more than 30 points below the reference's best; our main model has no leaderboard value while ≥ 3 fitting models have one and none of our top 5 is in the reference top 10; the fallback is slower than 5 tok/s, not larger than the main model, dominated by it, or rated more than 30 points below it.");
         sb.AppendLine();
-        sb.AppendLine("| | before | after |");
-        sb.AppendLine("|---|---|---|");
-        sb.AppendLine($"| scenarios | {before.Count} | {after.Count} |");
-        sb.AppendLine($"| gross outliers | **{before.Count(o => o.Outlier is not null)}** | **{after.Count(o => o.Outlier is not null)}** |");
-        sb.AppendLine($"| main in reference top 3 / top 5 | {before.Count(o => o.Hit3)} / {before.Count(o => o.Hit5)} | {after.Count(o => o.Hit3)} / {after.Count(o => o.Hit5)} |");
-        sb.AppendLine($"| mean overlap@5 | {before.Average(o => o.Overlap5):0.00} | {after.Average(o => o.Overlap5):0.00} |");
-        sb.AppendLine($"| main backed by a benchmark | {before.Count(o => o.Evidence)} | {after.Count(o => o.Evidence)} |");
-        sb.AppendLine($"| fallback proposed / with a problem | {before.Count(o => o.Fallback is not null)} / {before.Count(o => o.FallbackProblem is not null)} | {after.Count(o => o.Fallback is not null)} / {after.Count(o => o.FallbackProblem is not null)} |");
+        string Row(string name, Func<IReadOnlyList<Outcome>, string> cell) => $"| {name} | {string.Join(" | ", stages.Select(x => cell(x.O)))} |";
+        sb.AppendLine($"| | {string.Join(" | ", stages.Select(x => x.Label))} |");
+        sb.AppendLine($"|---|{string.Concat(stages.Select(_ => "---|"))}");
+        sb.AppendLine(Row("scenarios", o => o.Count.ToString(CultureInfo.InvariantCulture)));
+        sb.AppendLine(Row("gross outliers", o => $"**{o.Count(x => x.Outlier is not null)}**"));
+        sb.AppendLine(Row("main in reference top 3 / top 5", o => $"{o.Count(x => x.Hit3)} / {o.Count(x => x.Hit5)}"));
+        sb.AppendLine(Row("mean overlap@5", o => o.Average(x => x.Overlap5).ToString("0.00", CultureInfo.InvariantCulture)));
+        sb.AppendLine(Row("main backed by a benchmark", o => o.Count(x => x.Evidence).ToString(CultureInfo.InvariantCulture)));
+        sb.AppendLine(Row("fallback proposed / with a problem", o => $"{o.Count(x => x.Fallback is not null)} / {o.Count(x => x.FallbackProblem is not null)}"));
+        sb.AppendLine();
+        // the consensus check (ADR 0012): every value it excluded or downweighted, so the rule can be seen not to drop legitimate data
+        sb.AppendLine("## Values excluded by consensus");
+        sb.AppendLine();
+        var log = book?.VerdictLog ?? [];
+        if (log.Count == 0) sb.AppendLine("None: no value on the recorded data is fundamentally wrong by the rule (ADR 0012).");
+        else
+        {
+            sb.AppendLine("| source | model | dimension | value | others (median) | agreeing sources | verdict |");
+            sb.AppendLine("|---|---|---|---|---|---|---|");
+            foreach (var (row, dim, value, v) in log.OrderBy(x => x.Row.SourceId, StringComparer.Ordinal).ThenBy(x => x.Row.Model, StringComparer.Ordinal))
+                sb.AppendLine($"| {row.SourceId} | {row.Model} | {dim} | {value:0} | {v.Reason.Replace("|", "/")} | {v.Disagreeing} of {v.Others} ({string.Join(", ", v.OtherSources)}) | {(v.Excluded ? "excluded" : "downweighted")} |");
+        }
+        if (book is not null)
+        {
+            sb.AppendLine();
+            sb.AppendLine("Values the check could judge per source (enough other sources measured the same model in the same dimension): " +
+                (book.ConsensusBySource.Count == 0 ? "none." : string.Join(", ", book.ConsensusBySource.OrderBy(x => x.Key, StringComparer.Ordinal)
+                    .Select(x => $"{x.Key} {x.Value.Checked} (excluded {x.Value.Excluded}, downweighted {x.Value.Downweighted})")) + "."));
+        }
+        sb.AppendLine();
+        sb.AppendLine("### Capability claims overruled by the benchmarks");
+        sb.AppendLine();
+        if (overruled is not { Count: > 0 }) sb.AppendLine("None.");
+        else foreach (var o in overruled) sb.AppendLine($"- {o}");
         sb.AppendLine();
         sb.AppendLine("## Causes found and fixed");
         sb.AppendLine();

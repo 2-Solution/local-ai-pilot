@@ -18,6 +18,38 @@ public sealed class WeightsSettings
     public List<string>? Anchors { get; set; }
     /// <summary>Source id -> the cap (0-100) of its values on the common scale while frozen.</summary>
     public Dictionary<string, double>? FrozenCaps { get; set; }
+    /// <summary>The cross-source consensus check (ADR 0012).</summary>
+    public ConsensusWeightsSettings? Consensus { get; set; }
+}
+
+/// <summary>The cross-source consensus check: a value counts as an error of its source only when it is fundamentally
+/// wrong - at least MinSources other sources measured the model in the same dimension, at least Majority of them agree
+/// on the other side, and the gap is at least MinRobustZ (MAD units) and MinPointGap points on the common scale.</summary>
+public sealed class ConsensusWeightsSettings
+{
+    /// <summary>On or off (default true).</summary>
+    public bool? Enabled { get; set; }
+    /// <summary>Other sources needed for a verdict (default 3).</summary>
+    public int? MinSources { get; set; }
+    /// <summary>Share of the other sources that must agree (default 0.67).</summary>
+    public double? Majority { get; set; }
+    /// <summary>Gross deviation, robust z in MAD units of the other sources (default 3.5).</summary>
+    public double? MinRobustZ { get; set; }
+    /// <summary>Gross deviation in points of the common 0-100 scale (default 25).</summary>
+    public double? MinPointGap { get; set; }
+    /// <summary>"exclude" (default) drops a fundamentally wrong value; "downweight" keeps it at DownweightFactor.</summary>
+    public string? Mode { get; set; }
+    /// <summary>The weight a downweighted value keeps (default 0.25).</summary>
+    public double? DownweightFactor { get; set; }
+    /// <summary>A capability claim stops counting when Majority of the measuring benchmarks are below this (bottom
+    /// quartile of the common scale, default 40).</summary>
+    public double? WeakBelow { get; set; }
+    /// <summary>Benchmarks needed before a capability claim can be overruled (default 2).</summary>
+    public int? CapabilityMinBenchmarks { get; set; }
+    /// <summary>A source whose judged values are excluded at this rate or more becomes a finding (default 0.2).</summary>
+    public double? SourceFindingRate { get; set; }
+    /// <summary>... with at least this many excluded values (default 3).</summary>
+    public int? SourceFindingMin { get; set; }
 }
 
 /// <summary>The weights of one use case.</summary>

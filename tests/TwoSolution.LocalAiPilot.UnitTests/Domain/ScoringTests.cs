@@ -184,8 +184,8 @@ public sealed class CapabilityTests
         rows.AddRange(Filler(BenchmarkCatalog.SweBench).Where(r => r.Benchmark == BenchmarkCatalog.SweBench));
         rows.AddRange(Filler(BenchmarkCatalog.Aider).Where(r => r.Benchmark == BenchmarkCatalog.Aider));
         rows.Add(new BenchmarkRow("epoch", BenchmarkCatalog.Eci, "brag-32b", 185));        // strong in general
-        rows.Add(new BenchmarkRow("epoch", BenchmarkCatalog.SweBench, "brag-32b", 21));    // weak at coding
-        rows.Add(new BenchmarkRow("epoch", BenchmarkCatalog.Aider, "brag-32b", 21));
+        rows.Add(new BenchmarkRow("epoch", BenchmarkCatalog.SweBench, "brag-32b", 38));    // weaker at coding (not fundamentally low: ADR 0012)
+        rows.Add(new BenchmarkRow("epoch", BenchmarkCatalog.Aider, "brag-32b", 38));
         var card = Scoring.Score("brag-32b", M("brag-32b", tags: ["coding"]), 50, new ScoringContext(["programming"], Book(rows)), totalParamsB: 32);
         card.Conflict.ShouldNotBeNull();
         card.Conflict.Value.UseCaseValue.ShouldBeLessThan(card.Conflict.Value.GeneralValue);

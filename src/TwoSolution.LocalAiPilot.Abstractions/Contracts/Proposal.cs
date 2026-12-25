@@ -66,7 +66,14 @@ public sealed record FindingsData(string? Checked, IReadOnlyList<FindingData> Fi
 public sealed record SourceStatusData(string Id, string Name, IReadOnlyList<string> Kinds, string Origin, bool Enabled, bool BuiltIn,
                                       string? Url, string? License, string? Attribution, string? Homepage, double? Weight, bool Frozen,
                                       string? Updated, string? Note, string? LastRefresh, int Rows, int Dropped, int Unmapped, string? Error,
-                                      string? Host = null, bool HostOverridden = false);
+                                      string? Host = null, bool HostOverridden = false)
+{
+    /// <summary>The consensus check on this source's values (ADR 0012): judged, downweighted, excluded.</summary>
+    public ConsensusStatusData? Consensus { get; init; }
+}
+
+/// <summary>How many values of a source the consensus check could judge, downweighted and excluded.</summary>
+public sealed record ConsensusStatusData(int Checked, int Downweighted, int Excluded);
 
 public sealed record SourcesData(IReadOnlyList<SourceStatusData> Sources, string? ConfigError);
 
@@ -90,4 +97,6 @@ public sealed record WeightsData(
     public IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> Abilities { get; init; } = new Dictionary<string, IReadOnlyDictionary<string, double>>();
     /// <summary>LocalAI gallery tag -> ability.</summary>
     public IReadOnlyDictionary<string, string> Tags { get; init; } = new Dictionary<string, string>();
+    /// <summary>The cross-source consensus check (ADR 0012).</summary>
+    public IReadOnlyDictionary<string, object> Consensus { get; init; } = new Dictionary<string, object>();
 }

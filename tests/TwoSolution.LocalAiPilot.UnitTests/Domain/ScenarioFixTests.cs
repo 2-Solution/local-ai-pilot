@@ -133,3 +133,103 @@ public sealed class ScenarioFixTests
         if (plan.Fallback is { } fb) Selection.Dominates(plan.Main, fb).ShouldBeFalse();
     }
 }
+
+/// <summary>The cross-source consensus check (ADR 0012): only a fundamentally wrong value is treated as a source error.</summary>
+public sealed class ConsensusTests
+{
+    static readonly ConsensusSettings S = new();
+
+    [Fact]
+    public void AModerateDeviationKeepsItsFullWeight()
+        => Consensus.Judge(50, [("a", 70), ("b", 72), ("c", 68)], S).ShouldBeNull();   // 20 points: different, not wrong
+
+    [Fact]
+    public void AGrossDeviationAgreedByTwoThirdsIsExcluded()
+    {
+        var v = Consensus.Judge(20, [("a", 70), ("b", 72), ("c", 68)], S)!;
+        v.Excluded.ShouldBeTrue();
+        v.Disagreeing.ShouldBe(3);
+        v.Reason.ShouldContain("deviates from 3 of 3 sources");
+    }
+
+    [Fact]
+    public void AGrossDeviationWithoutAMajorityIsKept()
+        => Consensus.Judge(20, [("a", 70), ("b", 25), ("c", 22)], S).ShouldBeNull();   // two of three agree with the value
+
+    [Fact]
+    public void FewerThanMinSourcesGiveNoVerdict()
+        => Consensus.Judge(20, [("a", 70), ("b", 72)], S).ShouldBeNull();
+
+    [Fact]
+    public void TheOnlyValueAUseCaseHasIsDownweightedNeverExcluded()
+    {
+        var v = Consensus.Judge(20, [("a", 70), ("b", 72), ("c", 68)], S, onlyMeasure: true)!;
+        v.Excluded.ShouldBeFalse();
+        v.Factor.ShouldBe(S.DownweightFactor);
+    }
+
+    [Fact]
+    public void DownweightModeKeepsTheValueAtTheFactor()
+        => Consensus.Judge(20, [("a", 70), ("b", 72), ("c", 68)], S with { Mode = ConsensusSettings.Downweight })!.Factor.ShouldBe(0.25);
+
+    [Fact]
+    public void TheSettingsAreChecked()
+    {
+        S.Validate().ShouldBeEmpty();
+        (S with { Mode = "drop", Majority = 0.3 }).Validate().Count.ShouldBe(2);
+    }
+
+    static BenchmarkRow Row(string src, string b, string model, double raw) => new(src, b, model, raw);
+
+    /// <summary>Four sources measure "odd-32b" on coding; one says it is far worse than the other three.</summary>
+    static BenchmarkBook CodingBook(double broken)
+    {
+        string[] bs = [BenchmarkCatalog.Aider, BenchmarkCatalog.SweBench, BenchmarkCatalog.TerminalBench, BenchmarkCatalog.ArenaCoding];
+        var rows = new List<BenchmarkRow>(Filler(BenchmarkCatalog.Eci));
+        for (var i = 0; i < bs.Length; i++)
+        {
+            rows.AddRange(Filler(bs[i], "s" + i));
+            rows.Add(Row("s" + i, bs[i], "odd-32b", i == 0 ? broken : 60));
+        }
+        return Book(rows, sources: [Src("epoch"), Src("s0"), Src("s1"), Src("s2"), Src("s3")]);
+    }
+
+    [Fact]
+    public void AnExcludedValueIsNotUsedAndCounted()
+    {
+        var book = CodingBook(broken: 21);
+        var id = ModelIdentity.Of("odd-32b", M("odd-32b"));
+        book.Lookup(BenchmarkCatalog.Aider, id).ShouldBeNull();
+        book.Lookup(BenchmarkCatalog.SweBench, id).ShouldNotBeNull();
+        book.ConsensusBySource["s0"].Excluded.ShouldBe(1);
+        book.ExcludedFor(id).Single().Verdict.Reason.ShouldContain("of 3 sources");
+        var kept = CodingBook(broken: 55);
+        kept.Lookup(BenchmarkCatalog.Aider, id).ShouldNotBeNull();
+        kept.Verdicts.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void TheCheckCanBeSwitchedOff()
+    {
+        string[] bs = [BenchmarkCatalog.Aider, BenchmarkCatalog.SweBench, BenchmarkCatalog.TerminalBench, BenchmarkCatalog.ArenaCoding];
+        var rows = new List<BenchmarkRow>(Filler(BenchmarkCatalog.Eci));
+        for (var i = 0; i < bs.Length; i++) { rows.AddRange(Filler(bs[i], "s" + i)); rows.Add(Row("s" + i, bs[i], "odd-32b", i == 0 ? 21 : 60)); }
+        var off = Weights.Default with { ConsensusRules = new ConsensusSettings(Enabled: false) };
+        var book = new BenchmarkBook("2026-12-20", [Src("epoch"), Src("s0"), Src("s1"), Src("s2"), Src("s3")], rows, weights: off);
+        book.Lookup(BenchmarkCatalog.Aider, ModelIdentity.Of("odd-32b", M("odd-32b"))).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void ACuratedClaimStopsCountingWhenTheBenchmarksPlaceTheModelFundamentallyLow()
+    {
+        var rows = new List<BenchmarkRow>(Filler(BenchmarkCatalog.Eci));
+        rows.AddRange(Filler(BenchmarkCatalog.SweBench)); rows.AddRange(Filler(BenchmarkCatalog.Aider));
+        rows.Add(Row("epoch", BenchmarkCatalog.SweBench, "weak-coder-14b", 1)); rows.Add(Row("epoch", BenchmarkCatalog.Aider, "weak-coder-14b", 1));
+        rows.Add(Row("epoch", BenchmarkCatalog.SweBench, "fine-coder-14b", 45)); rows.Add(Row("epoch", BenchmarkCatalog.Aider, "fine-coder-14b", 45));
+        var ctx = new ScoringContext(["programming"], Book(rows));
+        var weak = Scoring.CapabilitiesOf("weak-coder-14b", M("weak-coder-14b", tags: ["coding"]), ctx);
+        weak["code"].Value.ShouldBe(CapabilityValue.Unknown);
+        weak["code"].Evidence.ShouldStartWith("consensus:");
+        Scoring.CapabilitiesOf("fine-coder-14b", M("fine-coder-14b", tags: ["coding"]), ctx)["code"].Value.ShouldBe(CapabilityValue.Has);
+    }
+}

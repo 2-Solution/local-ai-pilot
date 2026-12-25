@@ -357,6 +357,17 @@ restart, shown by `GET /api/v1/settings/weights`, every default listed in
 - `Quantization` — the quality penalty per quantization (Q4_K_M 0.05, Q8_0 0.01, IQ2 0.35, ...).
 - `Ranking` — `SwitchMargin` 10, `GoodMargin` 10, `MinTokPerSec` 5, `SoftSpeedTokPerSec` 8.
 - `Anchors` (eci, lmarena_overall, aa_intelligence_index) and `FrozenCaps` (lmarena 82, bfcl 78).
+- `Consensus` — the cross-source consensus check ([ADR 0012](docs/adr/0012-consensus-check.md)). A value counts as an
+  error of its source only when it is **fundamentally wrong, not merely different**: at least `MinSources` (3) other
+  sources measured the same model in the same capability dimension (general, code, tools, long, ...), at least
+  `Majority` (0.67) of them agree on the other side, and the gap is gross — robust z ≥ `MinRobustZ` (3.5, median and
+  MAD of the others) *and* ≥ `MinPointGap` (25 points on the 0–100 scale). Such a value is excluded (`Mode`
+  `"exclude"`; `"downweight"` keeps it at `DownweightFactor` 0.25); moderate disagreement keeps full weight. The only
+  value a use case has is never excluded, only downweighted. A LocalAI tag or vendor claim of an ability stops counting
+  when ≥ `Majority` of at least `CapabilityMinBenchmarks` (2) benchmarks of that ability place the model in the bottom
+  quartile (`WeakBelow` 40). Explanations name each such value, `GET /api/v1/sources` counts them per source, and a
+  source excluded at `SourceFindingRate` (0.2) or more becomes the finding `source_suspect`. `Enabled: false` turns
+  the check off.
 - `Capabilities:Tags` — the LocalAI tag → ability table (`"law": "reasoning,long"` adds a tag, `"coding": ""` removes one).
 
 Each signal in a proposal shows the weights that applied to it (`use_case_weight`, `source_weight`, `weight`).
