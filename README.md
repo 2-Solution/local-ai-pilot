@@ -1,6 +1,9 @@
 <p align="center"><img src="docs/assets/local-ai-pilot-icon.svg" width="128" alt="LocalAiPilot icon"></p>
 <h1 align="center">LocalAiPilot</h1>
 <p align="center"><b>Pilots your local AI.</b> The right local model for every machine and use case — explained, with sources, switched safely.</p>
+<!-- languages -->
+<p align="center"><b>English</b> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.it.md">Italiano</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a> · <a href="docs/i18n/README.nl.md">Nederlands</a> · <a href="docs/i18n/README.pl.md">Polski</a> · <a href="docs/i18n/README.tr.md">Türkçe</a> · <a href="docs/i18n/README.ru.md">Русский</a> · <a href="docs/i18n/README.zh-CN.md">简体中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a></p>
+<!-- /languages -->
 <p align="center">
   <a href="https://github.com/2-Solution/local-ai-pilot/actions/workflows/ci.yml"><img src="https://github.com/2-Solution/local-ai-pilot/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
