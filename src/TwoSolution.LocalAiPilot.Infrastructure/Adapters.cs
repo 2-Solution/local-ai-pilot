@@ -6,32 +6,27 @@ namespace TwoSolution.LocalAiPilot.Infrastructure;
 /// options; the composition root wires them).</summary>
 public static class Adapters
 {
-    /// <summary>The LocalAI adapter: the catalog (its gallery) and the runtime, one client.</summary>
-    public static (ICatalogSource Catalog, IModelRuntime Runtime) LocalAi(LocalAiOptions opt, ChainOptions chain, HttpMessageHandler? handler = null)
-    {
-        var c = new LocalAiClient(opt, chain, handler);
-        return (c, c);
-    }
+    /// <summary>The inference system of the configured provider (first: LocalAI).</summary>
+    public static IInferenceSystem Inference(InferenceOptions opt, ChainOptions chain, HttpMessageHandler? handler = null)
+        => opt.Provider switch
+        {
+            InferenceOptions.LocalAi => new LocalAiClient(opt, chain, handler),
+            _ => throw new ArgumentException($"inference provider '{opt.Provider}' is not supported"),
+        };
 
     public static IHostActions HostActions(HostActionsOptions opt, string? serviceKey, HttpMessageHandler? handler = null)
         => new HostActionsClient(opt, serviceKey, handler);
 
     public static IStateStore Store(DataOptions opt) => new FileStateStore(opt.Dir);
 
-    public static IModelMetadataSource HuggingFace(SourcesOptions opt, HttpMessageHandler? handler = null) => new HuggingFaceMetadata(opt, handler);
+    /// <summary>The source registry: current options on every use (reload without restart), built-in connectors plus
+    /// the registered extra connectors, external Source Protocol v1 sources by Url.</summary>
+    public static ISourceRegistry Sources(Func<SourcesOptions> options, Func<string> dataDir, IInferenceSystem inference, InferenceOptions inferenceOptions,
+                                          IEnumerable<ISourceConnectorFactory>? extra = null, HttpMessageHandler? handler = null, Func<DateTimeOffset>? clock = null)
+        => new SourceRegistry(options, dataDir, inference, inferenceOptions, extra, handler, clock);
 
-    /// <summary>Epoch AI, LMArena, BFCL and Artificial Analysis (off unless enabled with a key).</summary>
-    public static IReadOnlyList<IBenchmarkSource> BenchmarkSources(SourcesOptions opt, HttpMessageHandler? handler = null) =>
-    [
-        new EpochSource(opt.Epoch, handler),
-        new LmArenaSource(opt.LmArena, handler),
-        new BfclSource(opt.Bfcl, handler),
-        new ArtificialAnalysisSource(opt.ArtificialAnalysis, handler),
-    ];
-
-    /// <summary>The override table: the configured file, overrides.json in the data folder, else the bundled file.</summary>
-    public static IOverrideTable Overrides(DataOptions opt, string bundled)
-        => new FileOverrideTable(opt.OverridesFile, Path.Combine(opt.Dir, "overrides.json"), bundled);
+    /// <summary>The ids of the built-in connectors.</summary>
+    public static IReadOnlyList<string> BuiltInSourceIds => SourceRegistry.BuiltInIds;
 
     public static IClock Clock() => new SystemClock();
 

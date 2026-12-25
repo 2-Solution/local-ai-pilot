@@ -132,6 +132,7 @@ internal static class ProtocolSchemas
     static readonly Lazy<JsonSchema> metadata = new(() => JsonSchema.Load("spec.model-metadata.schema.json"));
     static readonly Lazy<JsonSchema> mapping = new(() => JsonSchema.Load("spec.mapping.schema.json"));
     static readonly Lazy<JsonSchema> measurement = new(() => JsonSchema.Load("spec.measurement.schema.json"));
+    static readonly Lazy<JsonSchema> capability = new(() => JsonSchema.Load("spec.capability.schema.json"));
 
     public static JsonSchema Manifest => manifest.Value;
     public static JsonSchema EvalRecord => eee.Value;
@@ -139,4 +140,5 @@ internal static class ProtocolSchemas
     public static JsonSchema ModelMetadata => metadata.Value;
     public static JsonSchema Mapping => mapping.Value;
     public static JsonSchema Measurement => measurement.Value;
+    public static JsonSchema Capability => capability.Value;
 }

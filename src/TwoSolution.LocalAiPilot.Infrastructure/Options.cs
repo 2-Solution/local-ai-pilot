@@ -76,37 +76,6 @@ public sealed class HostActionsOptions
     }
 }
 
-/// <summary>One benchmark source's switch and address.</summary>
-public sealed class SourceOptions
-{
-    public bool Enabled { get; set; } = true;
-    public string? Url { get; set; }
-    public string? ApiKey { get; set; }
-    /// <summary>The date of the data when the source does not say it (BFCL).</summary>
-    public string? AsOf { get; set; }
-}
-
-/// <summary>The benchmark sources (section `Sources`). Artificial Analysis is off by default: its terms forbid
-/// model-selection guidance for third parties.</summary>
-public sealed class SourcesOptions
-{
-    public SourceOptions Epoch { get; set; } = new();
-    public SourceOptions LmArena { get; set; } = new();
-    public SourceOptions Bfcl { get; set; } = new();
-    public SourceOptions ArtificialAnalysis { get; set; } = new() { Enabled = false };
-    public string HuggingFaceUrl { get; set; } = "https://huggingface.co";
-    public string? HuggingFaceToken { get; set; }
-
-    public IReadOnlyList<string> Validate()
-    {
-        var e = new List<string>();
-        if (ArtificialAnalysis.Enabled && string.IsNullOrWhiteSpace(ArtificialAnalysis.ApiKey)) e.Add("Sources:ArtificialAnalysis:ApiKey is required when the source is enabled");
-        foreach (var (n, s) in new[] { ("Epoch", Epoch), ("LmArena", LmArena), ("Bfcl", Bfcl), ("ArtificialAnalysis", ArtificialAnalysis) })
-            if (!string.IsNullOrWhiteSpace(s.Url) && !Uri.TryCreate(s.Url, UriKind.Absolute, out _)) e.Add($"Sources:{n}:Url must be an absolute URL");
-        return e;
-    }
-}
-
 /// <summary>Where the service keeps its files (section `Data`).</summary>
 public sealed class DataOptions
 {
