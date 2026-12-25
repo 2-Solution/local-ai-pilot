@@ -41,3 +41,11 @@ Artificial Analysis) average or pick one source and do not cross-check them.
   safety net that grows with every source the operator adds. The scenario report lists every value it excluded so
   that nobody has to trust it blindly.
 - One source with a systematic error shows up as a finding instead of silently skewing proposals.
+
+## References
+
+- Median and MAD instead of mean and standard deviation, so one wrong source cannot shift the reference: Leys et al.,
+  *Detecting outliers: Do not use standard deviation around the mean, use absolute deviation around the median* (2013),
+  https://doi.org/10.1016/j.jesp.2013.03.013.
+- Benchmarks disagree legitimately; only gross contradictions count: Perlitz et al., *BenchBench* (2024),
+  https://arxiv.org/abs/2407.13696.

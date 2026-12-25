@@ -61,3 +61,21 @@ Unknown is not unfit: a running model whose abilities are unknown is kept; an un
   of a shown one (a general model then tied a dedicated coder), and a model that shows none of the use case's
   abilities no longer ranked below the others.
 - Measurements (kind `measurement`) are read and listed but not yet part of the speed calibration.
+
+## References
+
+The research behind these rules (README, "Research behind the design"; links checked 25.12.2026):
+
+- Use-case-specific scores instead of one number: Liang et al., *HELM* (2022), https://arxiv.org/abs/2211.09110.
+- Benchmarks disagree and are aligned on a common scale before they are combined: Perlitz et al., *BenchBench* (2024),
+  https://arxiv.org/abs/2407.13696.
+- Missing values are unknown, not bad (√coverage, estimate for the gap): Polo et al., *tinyBenchmarks* (2024),
+  https://arxiv.org/abs/2402.14992.
+- Vendor-reported and static scores weigh less (contamination): Xu et al. (2024), https://arxiv.org/abs/2406.04244;
+  White et al., *LiveBench* (2024), https://arxiv.org/abs/2406.19314.
+- Arena rankings are community evidence, capped when frozen: Chiang et al. (2024), https://arxiv.org/abs/2403.04132;
+  Singh et al., *The Leaderboard Illusion* (2025), https://arxiv.org/abs/2504.20879.
+- The graded quantization penalty: Dettmers & Zettlemoyer (2022), https://arxiv.org/abs/2212.09720; Huang et al.
+  (2024), https://arxiv.org/abs/2404.14047; llama.cpp k-quants, https://github.com/ggml-org/llama.cpp/pull/1684.
+- Speed from the memory bandwidth (roofline): Yuan et al. (2024), https://arxiv.org/abs/2402.16363; the architecture
+  rules are in ADR 0013.

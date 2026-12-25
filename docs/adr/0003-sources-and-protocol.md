@@ -44,3 +44,7 @@ parties. For catalogs, metadata, name mappings and capabilities no common format
   source"). An editor for sources in the aipc UI is a later item (aipc #399).
 - `/sources/*` requires the Bearer key like `/api` (the built-ins may serve data whose terms allow no republication).
 - The section for the shared limits is `SourceSettings` (not `Sources:...`), because `Sources` is the dictionary.
+
+## References
+
+- The result format of the protocol: EvalEval Coalition, *Every Eval Ever* (2026), https://arxiv.org/abs/2606.14516.

@@ -31,10 +31,10 @@ It has an HTTP API (with Swagger UI) and no user interface of its own.
 - [Works with LocalAI](#works-with-localai)
 - [Configuration](#configuration)
 - [Weighting](#weighting)
-- [Prior art & acknowledgements](#prior-art--acknowledgements)
 - [Data sources and licenses](#data-sources-and-licenses)
 - [Used in the 2Solution AI Platform Center](#used-in-the-2solution-ai-platform-center)
 - [Development](#development)
+- [Research behind the design](#research-behind-the-design) (and [prior art](#prior-art--acknowledgements))
 - [License](#license)
 
 <p align="center"><img src="docs/assets/how-it-works.svg" width="900" alt="How LocalAiPilot works: the catalog of the inference system, benchmark sources and LocalAI's own classification flow into LocalAiPilot; it checks memory and speed on this machine, scores the models per use case and proposes a main and a fallback model with sources; after approval it downloads, loads and switches them safely, with rollback."></p>
@@ -406,45 +406,6 @@ restart, shown by `GET /api/v1/settings/weights`, every default listed in
 
 Each signal in a proposal shows the weights that applied to it (`use_case_weight`, `source_weight`, `weight`).
 
-## Prior art & acknowledgements
-
-LocalAiPilot stands on other people's work. What we used or adopted, and what we only looked at:
-
-**Projects and ideas**
-
-- [whichllm](https://github.com/Andyyyy64/whichllm) (MIT) — evidence tiers for benchmark lookups (direct, base model,
-  variant, same line) and the lineage lookup through Hugging Face `base_model`; its name table `aa_names.json` is
-  bundled with attribution. Its scraped values and its quantization table were not used.
-- [llmfit](https://github.com/AlexsJones/llmfit) (MIT) — memory fit bands, the KV cache from the architecture, the
-  tool-call probe through the real runtime (ideas, no code).
-- llmrank (MIT) — data hygiene: a source URL and an update date on every score.
-- [localllm-advisor](https://github.com/localllm-advisor/localllm-advisor) (MIT) — the √coverage damping of a score
-  whose benchmarks are partly missing.
-- [aws-samples/fm-leaderboarder](https://github.com/aws-samples/fm-leaderboarder) (Apache-2.0) — the idea of an own
-  per-use-case evaluation; considered, not built (own run statistics and ratings take its place).
-- [RouteLLM](https://github.com/lm-sys/RouteLLM), Not Diamond RoRF and
-  [vLLM Semantic Router](https://github.com/vllm-project/semantic-router) — per-request routing; related, deliberately
-  out of scope (LocalAiPilot chooses which models run, not where one request goes).
-
-**Standards**
-
-- [Every Eval Ever](https://github.com/evaleval/every_eval_ever) (EvalEval Coalition, MIT) — the evaluation record
-  schema of the Source Protocol's `results` document (bundled in `spec/schemas/eee`).
-- Hugging Face model cards and `config.json` — lineage, release dates and the architecture (attention, experts).
-- [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0) — the service API and the Source Protocol.
-
-**Data sources** — see the table below: Epoch AI Benchmarking Hub and LMArena (CC BY 4.0), BFCL (Apache-2.0), the
-Hugging Face Hub API, the LocalAI gallery; Artificial Analysis only if you enable it (its terms). There are no built-in
-legal or medical leaderboards.
-
-**Platform** — [LocalAI](https://github.com/mudler/LocalAI) as the inference server; the memory and speed rules follow
-how [llama.cpp](https://github.com/ggml-org/llama.cpp) and [vLLM](https://github.com/vllm-project/vllm) load models
-(KV cache, sliding window, MoE expert offload).
-
-**Libraries** — ASP.NET Core and .NET 10, [Swashbuckle](https://github.com/domaindrivendev/Swashbuckle.AspNetCore)
-Swagger UI, [ArchUnitNET](https://github.com/TNG/ArchUnitNET), [xUnit v3](https://xunit.net),
-[Shouldly](https://github.com/shouldly/shouldly), [NSubstitute](https://nsubstitute.github.io).
-
 ## Data sources and licenses
 
 | Source | License | Use |
@@ -480,6 +441,112 @@ dotnet test --solution LocalAiPilot.slnx       # unit, API, architecture and sce
 Five layers (Abstractions, Domain, Application, Infrastructure, Host) with a real `Startup.cs`; the layer rules are
 tested with ArchUnitNET. Tests use xUnit v3, Shouldly, NSubstitute and `WebApplicationFactory`. Decisions are recorded
 in [`docs/adr`](docs/adr/0000-index.md). Rules for contributors and agents: [CLAUDE.md](CLAUDE.md).
+
+## Research behind the design
+
+The rules of LocalAiPilot follow published research on running and evaluating language models. Each entry links to the
+source and names the design decision it supports. All links were checked on 25.12.2026.
+
+### Speed: decoding is bound by memory bandwidth
+- Yuan et al., *LLM Inference Unveiled: Survey and Roofline Model Insights* (2024) – https://arxiv.org/abs/2402.16363
+  → token generation reads the weights once per token, so tok/s ≈ bandwidth / bytes read; the speed estimate and the GPU/RAM split.
+- Kwon et al., *Efficient Memory Management for Large Language Model Serving with PagedAttention* (vLLM, 2023) – https://arxiv.org/abs/2309.06180
+  → KV cache as the second large memory consumer; backend differences (vLLM reserves memory up front).
+- Leviathan et al., *Fast Inference from Transformers via Speculative Decoding* (2022) – https://arxiv.org/abs/2211.17192
+  → draft/MTP heads only speed up decoding if the backend uses them; otherwise they only cost memory.
+
+### Memory: the KV cache depends on the attention type
+- Shazeer, *Fast Transformer Decoding: One Write-Head is All You Need* (MQA, 2019) – https://arxiv.org/abs/1911.02150
+- Ainslie et al., *GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints* (2023) – https://arxiv.org/abs/2305.13245
+  → KV size scales with the number of KV heads, not attention heads: `2·layers·kv_heads·head_dim·ctx·bytes`.
+- DeepSeek-AI, *DeepSeek-V2* (Multi-head Latent Attention, 2024) – https://arxiv.org/abs/2405.04434
+  → MLA compresses the KV cache; such models need far less context memory.
+- Jiang et al., *Mistral 7B* (sliding-window attention, 2023) – https://arxiv.org/abs/2310.06825 ·
+  Gemma Team, *Gemma 2* (interleaved local/global attention, 2024) – https://arxiv.org/abs/2408.00118
+  → the KV cache of windowed layers is capped by the window.
+- Gu & Dao, *Mamba* (2023) – https://arxiv.org/abs/2312.00752 · Lieber et al., *Jamba* (hybrid Transformer–Mamba, 2024) – https://arxiv.org/abs/2403.19887
+  → only the attention layers of hybrid models hold a KV cache; SSM state is constant.
+
+### Mixture of Experts: total size for memory, active size for speed
+- Fedus et al., *Switch Transformers* (2021) – https://arxiv.org/abs/2101.03961 · Jiang et al., *Mixtral of Experts* (2024) – https://arxiv.org/abs/2401.04088
+  → only the routed experts are computed per token: speed follows the active parameters, memory the total.
+- Eliseev & Mazur, *Fast Inference of Mixture-of-Experts Language Models with Offloading* (2023) – https://arxiv.org/abs/2312.17238
+  → experts can live in RAM while attention stays on the GPU; the expert-offload placement and its speed.
+
+### Quantization: how much quality a smaller format costs
+- Frantar et al., *GPTQ* (2022) – https://arxiv.org/abs/2210.17323 · Lin et al., *AWQ* (2023) – https://arxiv.org/abs/2306.00978
+- Dettmers & Zettlemoyer, *The case for 4-bit precision: k-bit Inference Scaling Laws* (2022) – https://arxiv.org/abs/2212.09720
+  → around 4 bit is the sweet spot of size vs. quality.
+- Huang et al., *An empirical study of LLaMA3 quantization: from LLMs to MLLMs* (2024) – https://arxiv.org/abs/2404.14047
+  → losses grow sharply below 4 bit; the graded quantization penalty (Q3 small, Q2/IQ1 large).
+- llama.cpp k-quants and their perplexity measurements – https://github.com/ggml-org/llama.cpp/pull/1684 · https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md
+
+### Benchmarks: what they measure and where they mislead
+- Liang et al., *Holistic Evaluation of Language Models* (HELM, 2022) – https://arxiv.org/abs/2211.09110
+  → no single score: use-case-specific benchmarks and weights.
+- Jimenez et al., *SWE-bench* (2023) – https://arxiv.org/abs/2310.06770 · Patil et al., Berkeley Function Calling Leaderboard – https://gorilla.cs.berkeley.edu/leaderboard.html
+  → coding and tool calling are measured separately; the fallback needs tool calls.
+- White et al., *LiveBench: A Challenging, Contamination-Limited LLM Benchmark* (2024) – https://arxiv.org/abs/2406.19314 ·
+  Xu et al., *Benchmark Data Contamination of Large Language Models: A Survey* (2024) – https://arxiv.org/abs/2406.04244
+  → static and vendor-reported scores can be contaminated; vendor claims weigh less, fresh benchmarks more.
+- Chiang et al., *Chatbot Arena* (2024) – https://arxiv.org/abs/2403.04132 · Boubdir et al., *Elo Uncovered* (2023) – https://arxiv.org/abs/2311.17295 ·
+  Singh et al., *The Leaderboard Illusion* (2025) – https://arxiv.org/abs/2504.20879
+  → preference rankings are useful but biased and drift; Arena counts as "community", is capped when frozen, and never decides alone.
+- Epoch AI, Epoch Capabilities Index – https://epoch.ai/benchmarks/eci
+  → a general capability index across benchmarks, used where no use-case benchmark exists.
+
+### Combining many sources fairly
+- Perlitz et al., *Do These LLM Benchmarks Agree? Fixing Benchmark Evaluation with BenchBench* (2024) – https://arxiv.org/abs/2407.13696
+  → benchmarks disagree; scores are aligned on a common scale before they are combined.
+- Polo et al., *tinyBenchmarks: evaluating LLMs with fewer examples* (2024) – https://arxiv.org/abs/2402.14992
+  → item-response ideas: abilities can be estimated from partial coverage; missing values are unknown, not bad.
+- Leys et al., *Detecting outliers: Do not use standard deviation around the mean, use absolute deviation around the median* (2013) – https://doi.org/10.1016/j.jesp.2013.03.013
+  → the consensus check uses median and MAD, so one wrong source cannot shift the reference.
+- EvalEval Coalition, *Every Eval Ever: A Unifying Schema and Community Repository for AI Evaluation Results* (2026) – https://arxiv.org/abs/2606.14516
+  → the result format of Source Protocol v1, so evaluation results carry their run context and stay comparable.
+
+### Related, deliberately out of scope
+- Ong et al., *RouteLLM: Learning to Route LLMs with Preference Data* (2024) – https://arxiv.org/abs/2406.18665
+  → per-request routing between models; LocalAiPilot chooses which models to install and keep, routing stays with the inference platform.
+
+### Prior art & acknowledgements
+
+LocalAiPilot stands on other people's work. What we used or adopted, and what we only looked at:
+
+**Projects and ideas**
+
+- [whichllm](https://github.com/Andyyyy64/whichllm) (MIT) — evidence tiers for benchmark lookups (direct, base model,
+  variant, same line) and the lineage lookup through Hugging Face `base_model`; its name table `aa_names.json` is
+  bundled with attribution. Its scraped values and its quantization table were not used.
+- [llmfit](https://github.com/AlexsJones/llmfit) (MIT) — memory fit bands, the KV cache from the architecture, the
+  tool-call probe through the real runtime (ideas, no code).
+- [llmrank](https://github.com/cholf5/llmrank) (MIT) — data hygiene: a source URL and an update date on every score.
+- [localllm-advisor](https://github.com/localllm-advisor/localllm-advisor) (MIT) — the √coverage damping of a score
+  whose benchmarks are partly missing.
+- [aws-samples/fm-leaderboarder](https://github.com/aws-samples/fm-leaderboarder) (Apache-2.0) — the idea of an own
+  per-use-case evaluation; considered, not built (own run statistics and ratings take its place).
+- [RouteLLM](https://github.com/lm-sys/RouteLLM), Not Diamond RoRF and
+  [vLLM Semantic Router](https://github.com/vllm-project/semantic-router) — per-request routing; related, deliberately
+  out of scope (LocalAiPilot chooses which models run, not where one request goes).
+
+**Standards**
+
+- [Every Eval Ever](https://github.com/evaleval/every_eval_ever) (EvalEval Coalition, MIT) — the evaluation record
+  schema of the Source Protocol's `results` document (bundled in `spec/schemas/eee`).
+- Hugging Face model cards and `config.json` — lineage, release dates and the architecture (attention, experts).
+- [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0) — the service API and the Source Protocol.
+
+**Data sources** — see the table below: Epoch AI Benchmarking Hub and LMArena (CC BY 4.0), BFCL (Apache-2.0), the
+Hugging Face Hub API, the LocalAI gallery; Artificial Analysis only if you enable it (its terms). There are no built-in
+legal or medical leaderboards.
+
+**Platform** — [LocalAI](https://github.com/mudler/LocalAI) as the inference server; the memory and speed rules follow
+how [llama.cpp](https://github.com/ggml-org/llama.cpp) and [vLLM](https://github.com/vllm-project/vllm) load models
+(KV cache, sliding window, MoE expert offload).
+
+**Libraries** — ASP.NET Core and .NET 10, [Swashbuckle](https://github.com/domaindrivendev/Swashbuckle.AspNetCore)
+Swagger UI, [ArchUnitNET](https://github.com/TNG/ArchUnitNET), [xUnit v3](https://xunit.net),
+[Shouldly](https://github.com/shouldly/shouldly), [NSubstitute](https://nsubstitute.github.io).
 
 ## License
 
