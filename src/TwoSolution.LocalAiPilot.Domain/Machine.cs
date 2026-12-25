@@ -1,0 +1,270 @@
+using System.Text.RegularExpressions;
+
+namespace TwoSolution.LocalAiPilot.Domain;
+
+/// <summary>One GPU as the host reads it: memory in MB, the card's name and bandwidth when known.</summary>
+public sealed record GpuReading(double MemTotalMb, double MemUsedMb = 0, string Name = "", double? BandwidthGbs = null);
+
+/// <summary>The part of a LocalAI model config the memory accounting needs.</summary>
+public sealed record ModelConfig(string Backend = "", double? GpuMemoryUtilization = null, int? ContextSize = null,
+                                 IReadOnlyList<string>? FailoverTargets = null, double? KvBytes = null);
+
+/// <summary>Where a model sits: GB on the GPU and GB in RAM.</summary>
+public sealed record Placement(double GpuGb, double RamGb);
+
+/// <summary>The memory the language models may use on this machine.</summary>
+public sealed record MachineTier(int Gpus, double VramGb, double VramOtherGb, double? RamGb, double RamOtherGb, double RamUseGb,
+                                 double Headroom, double VramHeldGb, double? GpuBwGbs, double? RamBwGbs = null)
+{
+    public const double GpuUse = 0.85;       // a model may take 85 % of the GPU memory (backend, context, OS need room)
+    public const double DefaultGpuBw = 900;   // GB/s when the card's is unknown
+    public const double DefaultRamBw = 180;   // GB/s, a server's multi-channel RAM as measured in practice
+
+    /// <summary>GPU memory and the RAM the models may use. What other processes hold counts against it: the GPU memory
+    /// in use minus what the models being chosen hold now (`vramHeldGb`), and the RAM in use (`ramUsedGb`).</summary>
+    public static MachineTier From(IReadOnlyList<GpuReading> gpus, double? ramGb, double headroom = 0.8, double ramUsedGb = 0, double vramHeldGb = 0, double? ramBwGbs = null)
+    {
+        var vram = gpus.Sum(g => g.MemTotalMb) / 1024;
+        var used = gpus.Sum(g => g.MemUsedMb) / 1024;
+        var other = Math.Max(0, used - vramHeldGb);
+        var ramUse = Math.Max(0, (ramGb ?? 0) * headroom - ramUsedGb);
+        var bws = gpus.Select(g => g.BandwidthGbs ?? GpuBandwidth.Lookup(g.Name)).Where(b => b is > 0).Select(b => b!.Value).ToList();
+        return new(gpus.Count, R1(vram), R1(other), ramGb, R1(ramUsedGb), R1(ramUse), headroom, R1(Math.Min(vramHeldGb, used)),
+                   bws.Count > 0 ? bws.Min() : null, ramBwGbs is > 0 ? ramBwGbs : null);
+    }
+
+    /// <summary>The GPU memory the language models may take: GpuUse of it minus what other processes hold.</summary>
+    public double GpuFree => Gpus > 0 ? Math.Max(0, VramGb * GpuUse - VramOtherGb) : 0;
+
+    static double R1(double v) => Math.Round(v, 1, MidpointRounding.ToEven);
+}
+
+/// <summary>Memory bandwidth from the makers' data sheets (GB/s), first match wins.</summary>
+public static class GpuBandwidth
+{
+    static Regex R(string p) => new(p, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    static readonly IReadOnlyList<(Regex Pattern, double Gbs)> Table =
+    [
+        (R(@"RTX PRO 6000 Blackwell"), 1792), (R(@"RTX 5090"), 1792), (R(@"RTX 5080"), 960), (R(@"RTX 4090"), 1008), (R(@"RTX 4080"), 717),
+        (R(@"RTX 3090"), 936), (R(@"RTX 6000 Ada"), 960), (R(@"L40S?\b"), 864), (R(@"L4\b"), 300), (R(@"A6000"), 768), (R(@"A40\b"), 696),
+        (R(@"GB300|B300"), 8000), (R(@"GB200|B200"), 8000), (R(@"H200"), 4800), (R(@"GH200"), 4000), (R(@"H100.*(PCIe|NVL)"), 2000), (R(@"H100"), 3350),
+        (R(@"A100.*80"), 2039), (R(@"A100"), 1555), (R(@"V100"), 900), (R(@"GB10\b"), 273),
+        (R(@"MI355X?"), 8000), (R(@"MI325X"), 6000), (R(@"MI300X"), 5300), (R(@"MI300A"), 5300), (R(@"MI250X?"), 3277), (R(@"MI210"), 1638),
+        (R(@"RX 7900 XTX"), 960), (R(@"RX 7900 XT\b"), 800), (R(@"W7900"), 864), (R(@"Max\+? ?395|Strix Halo"), 256),
+    ];
+
+    public static double? Lookup(string? name)
+    {
+        foreach (var (p, g) in Table) if (p.IsMatch(name ?? "")) return g;
+        return null;
+    }
+}
+
+/// <summary>How well a model fits the memory it may use (step 3, ADR 0002): need / budget up to 60 % roomy, up to
+/// 85 % good, up to 98 % tight, above that too tight (no candidate).</summary>
+public static class FitBand
+{
+    public const string Roomy = "roomy", Good = "good", Tight = "tight", TooTight = "too_tight";
+    public const double RoomyMax = 0.60, GoodMax = 0.85, TightMax = 0.98;
+
+    public static string Of(double needGb, double budgetGb)
+    {
+        if (budgetGb <= 0) return TooTight;
+        var r = needGb / budgetGb;
+        return r <= RoomyMax ? Roomy : r <= GoodMax ? Good : r <= TightMax ? Tight : TooTight;
+    }
+}
+
+/// <summary>The speed estimate's confidence (step 4, ADR 0002): measured on this machine, calibrated by own
+/// measurements of other models, or estimated from the bandwidth alone.</summary>
+public static class SpeedConfidence
+{
+    public const string MeasuredLocal = "measured_local", Calibrated = "calibrated", Estimated = "estimated";
+}
+
+/// <summary>Memory and speed of a model on this machine (steps 3 and 4 of the pipeline, ADR 0002).</summary>
+public static class Memory
+{
+    public const int DefaultContext = 32768;
+    public const double VllmUtil = 0.9;        // vLLM's own default gpu_memory_utilization
+    public const double OverheadGb = 0.5;      // compute buffers and the runtime next to weights and KV cache
+    /// <summary>KV cache when the architecture is unknown: 3.5 MB per billion active parameters per 1k tokens.</summary>
+    public const double KvMbPerBPer1K = 3.5;
+    /// <summary>KV cache when neither architecture nor parameters are known: 0.1 GB per 1k tokens.</summary>
+    public const double KvGbPer1KUnknown = 0.1;
+    public const double KvBytesF16 = 2;
+    /// <summary>The fallback serves an agent (routed coding tasks): at least 64k, or the workload's context.</summary>
+    public const int FallbackMinContext = 65536;
+
+    static double R1(double v) => Math.Round(v, 1, MidpointRounding.ToEven);
+
+    /// <summary>The context the fallback is loaded with: max(64k, base + turns x tokens per turn).</summary>
+    public static int FallbackContext(int baseTokens = 16384, int turns = 20, int tokensPerTurn = 2048)
+        => Math.Max(FallbackMinContext, baseTokens + turns * tokensPerTurn);
+
+    /// <summary>The KV cache of `ctx` tokens in GB: from the architecture 2 x layers x kv_heads x head_dim x ctx x bytes
+    /// (the sliding-window layers hold at most the window), else 3.5 MB per B active parameters per 1k tokens, else
+    /// 0.1 GB per 1k tokens. `kvBytes` 2 = f16, 1 = q8 KV cache, 0.5 = q4 KV cache.</summary>
+    public static double KvGb(int ctx, ModelArchitecture? arch = null, double? activeB = null, double kvBytes = KvBytesF16)
+    {
+        if (arch is { Layers: > 0, KvHeads: > 0, HeadDim: > 0 })
+        {
+            var share = Math.Clamp(arch.SlidingShare, 0, 1);
+            var slidingCtx = arch.SlidingWindow is > 0 ? Math.Min(ctx, arch.SlidingWindow.Value) : ctx;
+            var tokens = (1 - share) * ctx + share * slidingCtx;
+            return R1(2.0 * arch.Layers * arch.KvHeads * arch.HeadDim * tokens * kvBytes / Math.Pow(1024, 3));
+        }
+        if (activeB is > 0) return R1(KvMbPerBPer1K * activeB.Value * ctx / 1024 / 1024 * kvBytes / KvBytesF16);
+        return R1(ctx / 1024.0 * KvGbPer1KUnknown * kvBytes / KvBytesF16);
+    }
+
+    /// <summary>The weights in GB: the catalog's size field, the card's download size, else the parameters at the
+    /// quantization's bytes per weight.</summary>
+    public static double? WeightsGb(GalleryModel m)
+    {
+        var gb = ModelReading.SizeBytes(m) ?? ModelReading.SizeDescription(m);
+        if (gb is null)
+        {
+            var b = ModelReading.SizeParams(m.Name, m.Description);
+            gb = b is { } p ? R1(p * Quantization.Of(m).BytesPerParam) : null;
+        }
+        return gb;
+    }
+
+    /// <summary>The parameters the KV estimate uses: the active ones of a MoE, else all.</summary>
+    public static double? ActiveOrTotal(GalleryModel m)
+    {
+        var p = ModelReading.SizeParams(m.Name, m.Description);
+        return ModelReading.ActiveParams(m.Name, m.Description, p) ?? p;
+    }
+
+    /// <summary>The context a model is loaded with: the config's, the catalog config's, the card's, else 32k.</summary>
+    public static int ContextOf(GalleryModel m, ModelConfig? cfg)
+        => cfg?.ContextSize ?? m.ConfigContext ?? ModelReading.ContextLength(m) ?? DefaultContext;
+
+    /// <summary>The memory a model needs: a vLLM model its gpu_memory_utilization share of the GPU memory, any other the
+    /// weights plus the KV cache of its context plus the overhead; null when nothing tells.</summary>
+    public static double? Footprint(GalleryModel m, ModelConfig? cfg = null, MachineTier? t = null, int? context = null)
+    {
+        cfg ??= new ModelConfig();
+        if (cfg.Backend.Contains("vllm", StringComparison.OrdinalIgnoreCase) && t is { Gpus: > 0 })
+            return R1((cfg.GpuMemoryUtilization ?? VllmUtil) * t.VramGb);
+        var gb = WeightsGb(m);
+        if (gb is null) return null;
+        var ctx = context ?? ContextOf(m, cfg);
+        return R1(gb.Value + KvGb(ctx, m.Architecture, ActiveOrTotal(m), cfg.KvBytes ?? KvBytesF16) + OverheadGb);
+    }
+
+    /// <summary>The memory a main model may use: the GPU memory the models may take, else the RAM.</summary>
+    public static double MainBudget(MachineTier t) => t.Gpus > 0 ? t.GpuFree : t.RamUseGb;
+
+    /// <summary>(need, fits): against the main budget; fits up to the tight band. Unknown size fits (the runtime's own
+    /// size check decides at install).</summary>
+    public static (double? Gb, bool Fits) Fit(GalleryModel m, MachineTier t, ModelConfig? cfg = null)
+    {
+        var gb = Footprint(m, cfg, t);
+        if (gb is null) return (null, true);
+        return (gb, FitBand.Of(gb.Value, MainBudget(t)) != FitBand.TooTight);
+    }
+
+    /// <summary>The memory the fallback may take: the GPU memory the main model leaves plus the RAM (operator decision
+    /// 25.12.2026); on a CPU machine the RAM the main model leaves.</summary>
+    public static double FallbackBudget(MachineTier t, double mainGb = 0, double mainRamGb = 0)
+    {
+        if (t.Gpus > 0) return R1(Math.Max(0, t.GpuFree - mainGb) + Math.Max(0, t.RamUseGb - mainRamGb));
+        return R1(Math.Max(0, t.RamUseGb - mainGb));
+    }
+
+    /// <summary>Where a model of `gb` GB sits next to the main model (`mainGb` on the GPU).</summary>
+    public static Placement? Place(double? gb, MachineTier t, double mainGb = 0)
+    {
+        if (gb is null) return null;
+        var free = t.Gpus > 0 ? Math.Max(0, t.GpuFree - mainGb) : 0;
+        var g = R1(Math.Min(gb.Value, free));
+        return new Placement(g, R1(Math.Max(0, gb.Value - g)));
+    }
+
+    // speed (step 4): a dense token reads the active weights once: bytes / (0.96 x bandwidth) + 2.4 ms; from RAM a MoE
+    // expert reads 0.43 of the RAM bandwidth, whole dense layers 0.30; a GPU/CPU split adds 3 ms per token
+    public const double GpuEfficiency = 0.96, RamExpertShare = 0.43, RamLayerShare = 0.30;
+    public const double TokenOverheadMs = 2.4, SplitOverheadMs = 3.0;
+    public const double MinTokS = 5, SoftTokS = 8;
+
+    /// <summary>Decode speed in tokens/s; null when the active parameters are unknown.</summary>
+    public static double? TokensPerSecond(double? activeB, Placement? pl, MachineTier? t, bool moe = false, double bytesPerParam = ModelReading.BytesPerParam)
+    {
+        if (activeB is not > 0 || pl is null) return null;
+        var total = pl.GpuGb + pl.RamGb;
+        var share = total > 0 ? pl.RamGb / total : 1.0;
+        var gb = activeB.Value * bytesPerParam;
+        var gpuBw = t?.GpuBwGbs ?? MachineTier.DefaultGpuBw;
+        var ramBw = (t?.RamBwGbs ?? MachineTier.DefaultRamBw) * (moe ? RamExpertShare : RamLayerShare);
+        var ms = gb * (1 - share) / (GpuEfficiency * gpuBw) * 1000 + gb * share / ramBw * 1000 + TokenOverheadMs
+                 + (share > 0 && share < 1 ? SplitOverheadMs : 0);
+        return R1(1000 / ms);
+    }
+
+    /// <summary>The calibration ratio from own measurements: the median of measured / estimated over the models that
+    /// have both, clamped to 0.3-3; null without measurements.</summary>
+    public static double? CalibrationRatio(IEnumerable<(double Measured, double Estimated)> pairs)
+    {
+        var r = pairs.Where(p => p.Measured > 0 && p.Estimated > 0).Select(p => p.Measured / p.Estimated).OrderBy(x => x).ToList();
+        if (r.Count == 0) return null;
+        var med = r.Count % 2 == 1 ? r[r.Count / 2] : (r[r.Count / 2 - 1] + r[r.Count / 2]) / 2;
+        return Math.Clamp(Math.Round(med, 3, MidpointRounding.ToEven), 0.3, 3.0);
+    }
+
+    /// <summary>The speed a candidate is judged by and its confidence: measured here > calibrated estimate > estimate.</summary>
+    public static (double? TokS, string Confidence) JudgedSpeed(double? estimate, double? measured, double? ratio)
+    {
+        if (measured is > 0) return (R1(measured.Value), SpeedConfidence.MeasuredLocal);
+        if (estimate is null) return (null, SpeedConfidence.Estimated);
+        if (ratio is { } r) return (R1(estimate.Value * r), SpeedConfidence.Calibrated);
+        return (estimate, SpeedConfidence.Estimated);
+    }
+
+    /// <summary>The soft speed term below 8 tok/s: quality x sqrt(tps / 8).</summary>
+    public static double SpeedFactor(double? tokS) => tokS is { } s && s < SoftTokS ? Math.Sqrt(Math.Max(0, s) / SoftTokS) : 1.0;
+
+    /// <summary>True when the new main model plus the fallback's GPU part do not fit next to the old main model: the
+    /// switch unloads the old one first (operator decision 25.12.2026).</summary>
+    public static bool SwitchPauses(MachineTier t, double? mainGpuGb, double? fbGpuGb)
+    {
+        if (t.Gpus == 0) return false;
+        var room = Math.Max(0, t.GpuFree - t.VramHeldGb);
+        return (mainGpuGb ?? 0) + (fbGpuGb ?? 0) > room + 0.05;
+    }
+
+    public const int LoadBaseSeconds = 30;
+    public const double LoadGbPerSecond = 0.5;
+
+    /// <summary>The expected time to load models of these sizes, for the progress display.</summary>
+    public static int ExpectedLoadSeconds(params double?[] sizesGb)
+        => (int)(LoadBaseSeconds * sizesGb.Count(g => g is not null) + sizesGb.Sum(g => g ?? 0) / LoadGbPerSecond);
+}
+
+/// <summary>One row of the page's memory graphic: capacity, what the models may use, the main and the
+/// fallback model's parts, what other processes hold and what is left.</summary>
+public sealed record MemoryRow(string Memory, double CapacityGb, double UsableGb, double MainGb, double FallbackGb, double OtherGb, double FreeGb);
+
+/// <summary>Bug 25.12.2026: the page subtracted the RAM other processes hold twice (it is already out of RamUseGb) and
+/// showed "free 0.0 GB" with room left; the free figure is computed here once.</summary>
+public static class MemoryGraphic
+{
+    static double R1(double v) => Math.Round(v, 1, MidpointRounding.ToEven);
+
+    public static IReadOnlyList<MemoryRow> Rows(MachineTier t, Placement? main, Placement? fallback)
+    {
+        var rows = new List<MemoryRow>();
+        if (t.Gpus > 0)
+        {
+            var usable = t.GpuFree;                          // GpuUse of the card minus what others hold
+            double a = main?.GpuGb ?? 0, b = fallback?.GpuGb ?? 0;
+            rows.Add(new("gpu", t.VramGb, R1(usable), a, b, t.VramOtherGb, R1(Math.Max(0, usable - a - b))));
+        }
+        double ra = main?.RamGb ?? 0, rb = fallback?.RamGb ?? 0;
+        rows.Add(new("ram", t.RamGb ?? 0, t.RamUseGb, ra, rb, t.RamOtherGb, R1(Math.Max(0, t.RamUseGb - ra - rb))));
+        return rows;
+    }
+}

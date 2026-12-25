@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- ADR 0001: the composition root (Startup.cs), HTTP endpoints and the background loops; calls Application only -->
+  <PropertyGroup>
+    <AssemblyName>TwoSolution.LocalAiPilot.Host</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../TwoSolution.LocalAiPilot.Abstractions/TwoSolution.LocalAiPilot.Abstractions.csproj" />
+    <ProjectReference Include="../TwoSolution.LocalAiPilot.Application/TwoSolution.LocalAiPilot.Application.csproj" />
+    <ProjectReference Include="../TwoSolution.LocalAiPilot.Infrastructure/TwoSolution.LocalAiPilot.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TwoSolution.LocalAiPilot.UnitTests" />
+  </ItemGroup>
+</Project>

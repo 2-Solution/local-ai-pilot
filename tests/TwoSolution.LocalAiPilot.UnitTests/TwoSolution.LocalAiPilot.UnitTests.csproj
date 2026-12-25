@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Unit tests (no NuGet packages): a small runner (tests/Shared/Runner.cs) calls every public Test* method. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs" />
+    <ProjectReference Include="../../src/TwoSolution.LocalAiPilot.Host/TwoSolution.LocalAiPilot.Host.csproj" />
+    <ProjectReference Include="../../src/TwoSolution.LocalAiPilot.Domain/TwoSolution.LocalAiPilot.Domain.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Fixtures/**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

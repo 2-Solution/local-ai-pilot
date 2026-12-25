@@ -1,0 +1,326 @@
+using System.Text.RegularExpressions;
+
+namespace TwoSolution.LocalAiPilot.Domain;
+
+/// <summary>A candidate for the main or the fallback model, with its score and the hard filters it passed.</summary>
+public sealed record Candidate(
+    string Name, string Gallery, double ParamsB, double? SizeGb, IReadOnlyList<string> Abilities, double Fit,
+    bool Installed, bool FitAssumed, string Tier, int Card, string Note, string Family, IReadOnlyList<int>? Version,
+    ScoreCard Score, IReadOnlyList<Coded> Filters)
+{
+    public double Strength => Score.Final;
+    public double? Margin { get; init; }
+    public Placement? Placement { get; init; }
+    public double? ActiveB { get; init; }
+    public double? TokS { get; init; }
+    public string SpeedConfidence { get; init; } = Domain.SpeedConfidence.Estimated;
+    public string? FitBand { get; init; }
+    public int? Context { get; init; }
+    public string? ToolProbe { get; init; }
+    public string? ReleaseDate { get; init; }
+}
+
+/// <summary>The runtime's settings the plan reads (read-only).</summary>
+public sealed record RuntimeSettings(bool SingleBackend = false, int? MaxActiveBackends = null);
+
+/// <summary>What runs now: the platform's default (main) model and the routed chain's fallback.</summary>
+public sealed record ActiveSetup(string? Main, string? Fallback);
+
+/// <summary>The proposal: main + fallback, or what is missing and why; the running models' candidates for the
+/// explanation; the memory graphic.</summary>
+public sealed record Plan(Candidate? Main, Candidate? Fallback, IReadOnlyList<string> Notes, double FallbackBudgetGb,
+                          Candidate? RunningMain, Candidate? RunningFallback, IReadOnlyList<MemoryRow> Memory, bool BenchmarkMode);
+
+/// <summary>The input of a plan.</summary>
+public sealed record PlanInput(
+    IReadOnlyList<string> UseCases, IReadOnlyList<GalleryModel> Gallery, IReadOnlyList<GalleryModel> Installed, MachineTier Tier,
+    IReadOnlyList<string>? Exclude = null, IReadOnlyList<string>? OnDisk = null, ActiveSetup? Active = null,
+    IReadOnlyDictionary<string, ModelConfig>? Configs = null, RuntimeSettings? Settings = null, IReadOnlyList<Rating>? Ratings = null,
+    BenchmarkBook? Book = null, IReadOnlyDictionary<string, RunStats>? RunStats = null, string? Today = null,
+    IReadOnlyDictionary<string, string>? ToolProbes = null);
+
+/// <summary>The selection rules (ADR 0002 steps 2-4 and 9): hard filters (positively unfit, too small a context, does
+/// not fit the memory, below 5 tok/s, rated "not good" for these use cases), the score ranks, a Pareto filter drops
+/// what another candidate beats on quality, speed and memory together, the running model stays unless another is
+/// stronger by SwitchMargin (GoodMargin more when the admin rated it "good"); a difference that rests only on estimates
+/// while benchmark data exists never switches away from a running model on its own.</summary>
+public static class Selection
+{
+    public const double SwitchMargin = 1.0 * Scoring.Scale;    // 10 points: a full quality tier, 4x the parameters, or a third more of the abilities
+    public const double GoodMargin = 1.0 * Scoring.Scale;
+    public const int FallbackMinParams = 30;
+    public const double MinTokS = Memory.MinTokS;
+    public const int FallbackMinContext = Memory.FallbackMinContext;
+    public const int MainMinContext = 8192;
+    public const double UnknownToolsPenalty = 0.5 * Scoring.Scale;
+    static readonly Regex Moe = new(@"mixture[- ]of[- ]experts", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    static double R1(double v) => Math.Round(v, 1, MidpointRounding.ToEven);
+    static double R2(double v) => Math.Round(v, 2, MidpointRounding.ToEven);
+
+    /// <summary>How well a model's abilities cover the selected use cases (0..1); without a selection 1.</summary>
+    public static double FitShare(IReadOnlySet<string> has, IReadOnlyCollection<string> cats)
+    {
+        if (cats.Count == 0) return 1.0;
+        var want = UseCaseCatalog.AbilitiesFor(cats).Where(a => a != UseCaseCatalog.General).ToHashSet();
+        if (want.Count == 0) return has.Contains(UseCaseCatalog.General) ? 1.0 : 0.0;
+        return Math.Round((double)has.Count(want.Contains) / want.Count, 3, MidpointRounding.ToEven);
+    }
+
+    /// <summary>The candidate to propose: the best, unless `base` is within `margin` of it, or the gain rests only on
+    /// estimates while benchmark data exists. -> (chosen, kept, keptBecauseEstimateOnly).</summary>
+    public static (Candidate? Chosen, bool Kept, bool EstimateOnly) KeepOrSwitch(IReadOnlyList<Candidate> cands, Candidate? @base, double margin, bool benchmarkMode)
+    {
+        if (cands.Count == 0) return (null, false, false);
+        var best = cands[0];
+        if (@base is null || @base.Name == best.Name) return (best, false, false);
+        if (best.Strength - @base.Strength < margin) return (@base, true, false);
+        if (benchmarkMode && best.Score.EstimateOnly && @base.Score.EstimateOnly) return (@base, true, true);
+        return (best with { Margin = R2(best.Strength - @base.Strength) }, false, false);
+    }
+
+    /// <summary>True when `y` beats `x` on quality, speed and memory together (all three known, one strictly).</summary>
+    public static bool Dominates(Candidate y, Candidate x)
+    {
+        if (y.TokS is not { } ys || x.TokS is not { } xs || y.SizeGb is not { } yg || x.SizeGb is not { } xg) return false;
+        return y.Strength >= x.Strength && ys >= xs && yg <= xg && (y.Strength > x.Strength || ys > xs || yg < xg);
+    }
+
+    /// <summary>The Pareto filter (step 9): drops candidates another one dominates; installed and trusted (running)
+    /// models stay, keep-or-switch decides about them.</summary>
+    public static IReadOnlyList<Candidate> Pareto(IReadOnlyList<Candidate> cands)
+        => [.. cands.Where(x => x.Installed || x.FitAssumed || !cands.Any(y => !ReferenceEquals(x, y) && Dominates(y, x)))];
+
+    static (double? TokS, string Confidence) Speed(GalleryModel m, string name, double? activeB, Placement? pl, MachineTier t, bool moe, ScoringContext ctx)
+    {
+        var est = Memory.TokensPerSecond(activeB, pl, t, moe, Quantization.Of(m).BytesPerParam);
+        RunStats? rs = null;
+        ctx.RunStats?.TryGetValue(name, out rs);
+        return Memory.JudgedSpeed(est, rs?.TokS, ctx.SpeedRatio);
+    }
+
+    /// <summary>Main model candidates, best first.</summary>
+    public static IReadOnlyList<Candidate> Rank(IReadOnlyList<string> cats, IReadOnlyList<GalleryModel> gallery, MachineTier t,
+        ScoringContext? ctx = null, IReadOnlyList<string>? exclude = null, IReadOnlyList<string>? onDisk = null, string? active = null,
+        IReadOnlyDictionary<string, ModelConfig>? configs = null, IReadOnlyList<string>? trusted = null, IReadOnlyList<string>? avoid = null)
+    {
+        ctx ??= ScoringContext.Heuristic(cats);
+        exclude ??= []; avoid ??= []; trusted ??= [];
+        var have = (onDisk ?? []).Where(n => !string.IsNullOrEmpty(n)).ToList();
+        var outp = new List<Candidate>();
+        var seen = new HashSet<string>();
+        foreach (var m in gallery)
+        {
+            var gname = m.Name ?? "";
+            if (gname == "" || exclude.Contains(gname) || ModelReading.SpeechOnly(gname, m.Description)) continue;
+            var variants = have.Where(h => ModelReading.SameModel(gname, h)).ToList();
+            var name = active is not null && variants.Contains(active) ? active : variants.Contains(gname) ? gname : variants.FirstOrDefault() ?? gname;
+            if (seen.Contains(name) || exclude.Contains(name) || avoid.Any(a => ModelReading.SameModel(name, a) || ModelReading.SameModel(gname, a))) continue;
+            var cfg = configs is not null && configs.TryGetValue(name, out var c) ? c : null;
+            var (size, ok) = Memory.Fit(m, t, cfg);
+            if (!ok) continue;
+            if (ModelReading.UnfitReason(m) != "" || Lineage.IsMerge(m.Lineage)) continue;   // positively unfit: a hard filter
+            var ctxLen = ModelReading.ContextLength(m) ?? m.ConfigContext;
+            if (ctxLen is { } cl && cl < MainMinContext) continue;
+            var has = ModelReading.Abilities(m);
+            var share = FitShare(has, cats);
+            var assumed = trusted.Contains(name) && ModelReading.AbilitiesUnknown(m);
+            if (assumed) share = 1.0;                                     // the model that runs: unknown is not unfit
+            var p = ModelReading.SizeParams(gname) ?? 0;
+            var act = ModelReading.ActiveParams(gname, m.Description, p > 0 ? p : null);
+            var moe = act is not null || ModelReading.LooksLikeMoe(m);
+            double? activeB = act ?? (moe || p == 0 ? null : p);
+            var pl = Memory.Place(size, t);
+            var (tokS, conf) = Speed(m, name, activeB, pl, t, moe, ctx);
+            if (tokS is { } ts && ts < MinTokS && name != active) continue; // too slow to answer (the running one stays judged)
+            seen.Add(name);
+            var (fam, ver) = ModelReading.Generation(gname);
+            var (card, note) = ModelReading.QualityScore(m);
+            var tier = ModelReading.QualityTier(m);
+            var score = Scoring.Score(name, m, Scoring.Estimate(share, tier, p, card), ctx, 0, tokS, p);
+            var filters = new List<Coded>
+            {
+                Coded.Of("memory", ("need_gb", size), ("budget_gb", R1(Memory.MainBudget(t)))),
+                Coded.Of("not_unfit"),
+                Coded.Of("not_rated_bad"),
+            };
+            if (tokS is not null) filters.Add(Coded.Of("speed", ("tok_s", tokS), ("min", MinTokS)));
+            outp.Add(new Candidate(name, gname, p, size, ModelReading.Sorted(has), share, m.Installed || variants.Count > 0, assumed,
+                                   tier, card, note, fam, ver, score, filters)
+            {
+                ActiveB = activeB, TokS = tokS, SpeedConfidence = conf, Context = ctxLen, ReleaseDate = m.ReleaseDate,
+                FitBand = size is { } sg ? Domain.FitBand.Of(sg, Memory.MainBudget(t)) : null,
+            });
+        }
+        // a model that shows nothing, or none of the use cases' abilities, ranks below the others - unless a benchmark
+        // knows it (the catalog's strongest models often carry no tags at all); ties: the newer generation, then installed
+        return [.. Pareto(outp).OrderBy(x => x.Tier == "plain" && x.Score.EstimateOnly)
+                       .ThenBy(x => cats.Count > 0 && x.Fit <= 0 && x.Score.EstimateOnly)
+                       .ThenByDescending(x => x.Strength).ThenByDescending(x => ModelReading.VersionNumber(x.Version))
+                       .ThenByDescending(x => x.Installed).ThenBy(x => x.Name, StringComparer.Ordinal)];
+    }
+
+    /// <summary>The fallback model: larger than the main model, may take GPU plus RAM, known active parameters, shows
+    /// an ability, a context of at least 64k (loaded with the agent workload's context), at least 5 tok/s, tool calls
+    /// not broken (probe). With benchmark data on both sides it must score higher than the main model. The running one
+    /// stays without a clear gain.</summary>
+    public static (Candidate? Chosen, bool EstimateOnlyKept) FallbackOf(IReadOnlyList<string> cats, IReadOnlyList<GalleryModel> installed, MachineTier t, string? main,
+        ScoringContext? ctx = null, IReadOnlyList<string>? exclude = null, IReadOnlyList<GalleryModel>? gallery = null, double mainGb = 0,
+        double mainParams = 0, string? active = null, double mainRamGb = 0, IReadOnlyList<string>? avoid = null, double margin = SwitchMargin,
+        IReadOnlyList<string>? cloudModels = null, Candidate? mainCandidate = null)
+    {
+        ctx ??= ScoringContext.Heuristic(cats);
+        exclude ??= []; avoid ??= []; cloudModels ??= [];
+        var budget = Memory.FallbackBudget(t, mainGb, mainRamGb);
+        var context = Memory.FallbackContext();
+        var seen = new HashSet<string>();
+        var cands = new List<Candidate>();
+        var pool = installed.Select(m => m with { Installed = true }).Concat((gallery ?? []).Select(m => m with { Installed = false }));
+        var toolCases = cats.Any(UseCaseCatalog.ToolCases.Contains);
+        foreach (var m in pool)
+        {
+            var name = m.Name ?? "";
+            if (name == "" || seen.Contains(name) || name == main || exclude.Contains(name) || cloudModels.Contains(name)
+                || ModelReading.SpeechOnly(name, m.Description) || avoid.Any(a => ModelReading.SameModel(name, a))) continue;
+            seen.Add(name);
+            var probe = ctx.ToolProbes is not null && ctx.ToolProbes.TryGetValue(name, out var pr) ? pr : null;
+            if (probe == ToolProbe.Broken) continue;                  // the fallback serves an agent: broken tool calls exclude it
+            var trusted = !string.IsNullOrEmpty(active) && ModelReading.SameModel(name, active) && ModelReading.AbilitiesUnknown(m);
+            var desc = m.Description ?? "";
+            var p = ModelReading.SizeParams(name, desc);
+            if (p is null || p < FallbackMinParams || (mainParams > 0 && p <= mainParams)) continue;
+            var act = ModelReading.ActiveParams(name, desc, p);
+            var moe = act is not null || ModelReading.LooksLikeMoe(m) || Moe.IsMatch(desc);
+            if (act is null && moe) continue;                        // a MoE that does not say how many are active
+            var activeB = act ?? p.Value;                            // dense: every parameter is active
+            var (q, note) = ModelReading.FallbackQuality(m);
+            if (q < 0 && !trusted) continue;                         // nothing shows: large but possibly weak
+            if (Lineage.IsMerge(m.Lineage)) continue;
+            var has = ModelReading.Abilities(m);
+            var noTools = toolCases && !has.Contains("code") && !has.Contains("tools") && !trusted && probe != ToolProbe.Ok;
+            var ctxLen = ModelReading.ContextLength(m) ?? m.ConfigContext;
+            if (ctxLen is { } cl && cl < FallbackMinContext) continue;
+            var need = Memory.Footprint(m, null, null, context);
+            if (need is null || need == 0 || need > budget) continue;
+            var pl = Memory.Place(need, t, mainGb);
+            var (speed, conf) = Speed(m, name, activeB, pl, t, moe, ctx);
+            if (speed is null || speed < MinTokS) continue;
+            var share = trusted ? 1.0 : FitShare(has, cats);
+            var tier = ModelReading.QualityTier(m);
+            var penalty = (noTools ? UnknownToolsPenalty : 0) + (toolCases && probe == ToolProbe.Flaky ? ToolProbe.FlakyPenalty : 0);
+            var score = Scoring.Score(name, m, Scoring.Estimate(share, tier, p.Value, q), ctx, penalty, speed, p);
+            var (fam, ver) = ModelReading.Generation(name);
+            var filters = new List<Coded>
+            {
+                Coded.Of("memory", ("need_gb", need), ("budget_gb", budget)),
+                Coded.Of("speed", ("tok_s", speed), ("min", MinTokS)),
+                Coded.Of("not_unfit"),
+                Coded.Of("not_rated_bad"),
+            };
+            var cand = new Candidate(name, name, p.Value, need, ModelReading.Sorted(has), share, m.Installed, trusted, tier, q, note, fam, ver, score, filters)
+            {
+                ActiveB = activeB, Placement = pl, TokS = speed, SpeedConfidence = conf, Context = ctxLen, ToolProbe = probe,
+                ReleaseDate = m.ReleaseDate, FitBand = Domain.FitBand.Of(need.Value, budget),
+            };
+            // measured on both sides: the fallback must be the stronger model and not dominated by the main model
+            if (mainCandidate is not null && !mainCandidate.Score.EstimateOnly && !cand.Score.EstimateOnly
+                && (cand.Strength <= mainCandidate.Strength || Dominates(mainCandidate, cand))) continue;
+            cands.Add(cand);
+        }
+        var sorted = Pareto(cands).OrderByDescending(x => x.Strength).ThenBy(x => x.ActiveB).ThenByDescending(x => x.Installed)
+                                  .ThenBy(x => x.Name, StringComparer.Ordinal).ToList();
+        var @base = sorted.FirstOrDefault(c => ModelReading.SameModel(c.Name, active)) ?? sorted.FirstOrDefault(c => c.Installed);
+        var (chosen, _, estimateOnly) = KeepOrSwitch(sorted, @base, margin, ctx.BenchmarkMode);
+        return (chosen, estimateOnly);
+    }
+
+    public static string? ParallelNote(RuntimeSettings? s) => s is not null && (s.SingleBackend || s.MaxActiveBackends == 1) ? "no_parallel" : null;
+
+    /// <summary>The versions per family in the catalog (lineage demotion of frozen sources).</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<double>> FamilyVersions(IEnumerable<GalleryModel> models)
+        => models.Select(m => ModelReading.Generation(m.Name)).Where(g => g.Family != "" && g.Version is not null)
+                 .GroupBy(g => g.Family).ToDictionary(g => g.Key, g => (IReadOnlyList<double>)[.. g.Select(x => ModelReading.VersionNumber(x.Version)).Distinct()]);
+
+    /// <summary>The calibration ratio from the models that have a measured speed: measured / estimated with the model
+    /// alone on this machine.</summary>
+    public static double? SpeedRatio(PlanInput i)
+    {
+        if (i.RunStats is null) return null;
+        var pairs = new List<(double, double)>();
+        foreach (var (name, rs) in i.RunStats)
+        {
+            if (rs.TokS is not > 0) continue;
+            var m = i.Installed.Concat(i.Gallery).FirstOrDefault(x => x.Name == name && (x.Tags.Count > 0 || x.Description != ""))
+                    ?? i.Gallery.FirstOrDefault(x => ModelReading.SameModel(x.Name, name));
+            if (m is null) continue;
+            var p = ModelReading.SizeParams(m.Name, m.Description);
+            var act = ModelReading.ActiveParams(m.Name, m.Description, p);
+            var moe = act is not null || ModelReading.LooksLikeMoe(m);
+            var cfg = i.Configs is not null && i.Configs.TryGetValue(name, out var c) ? c : null;
+            var est = Memory.TokensPerSecond(act ?? (moe ? null : p), Memory.Place(Memory.Footprint(m, cfg, i.Tier), i.Tier), i.Tier, moe, Quantization.Of(m).BytesPerParam);
+            if (est is > 0) pairs.Add((rs.TokS.Value, est.Value));
+        }
+        return Memory.CalibrationRatio(pairs);
+    }
+
+    /// <summary>The proposal for the selected use cases.</summary>
+    public static Plan Propose(PlanInput i, IReadOnlyList<string>? cloudModels = null)
+    {
+        var cats = i.UseCases;
+        var t = i.Tier;
+        var notes = new List<string>();
+        var active = i.Active ?? new ActiveSetup(null, null);
+        var v = Ratings.For(i.Ratings, cats);
+        var ctx = new ScoringContext(cats, i.Book, i.RunStats, i.Today, FamilyVersions(i.Gallery.Concat(i.Installed)), SpeedRatio(i), i.ToolProbes);
+        var onDisk = i.OnDisk is { Count: > 0 } ? i.OnDisk : [.. i.Installed.Select(m => m.Name).Where(n => !string.IsNullOrEmpty(n))];
+        var am = active.Main;
+        // without a catalog the installed models are the catalog (unknown is not unfit)
+        var catalog = i.Gallery.Count > 0 ? i.Gallery : i.Installed;
+        var cands = Rank(cats, catalog, t, ctx, i.Exclude, onDisk, am, i.Configs, am is null ? [] : [am], v["main"].Bad);
+        var fits = cands.Where(c => c.Fit > 0 || cats.Count == 0 || !c.Score.EstimateOnly).ToList();
+        var @base = fits.FirstOrDefault(c => ModelReading.SameModel(c.Name, am)) ?? fits.FirstOrDefault(c => c.Installed);
+        var (main, kept, estOnly) = KeepOrSwitch(cands, @base, SwitchMargin + (@base is not null && v["main"].IsGood(@base.Name) ? GoodMargin : 0), ctx.BenchmarkMode);
+        if (kept && @base is not null && ModelReading.SameModel(@base.Name, am)) notes.Add("keep_active");
+        if (estOnly) notes.Add("estimate_only_kept");
+        if (i.Gallery.Count == 0) notes.Add("gallery_unavailable");
+        if (main is null) notes.Add("no_candidate");
+        var mainGb = main?.SizeGb ?? 0;
+        if (main is not null) main = main with { Placement = Memory.Place(mainGb > 0 ? mainGb : null, t) };
+        var mainGpu = main?.Placement?.GpuGb ?? 0;
+        var mainRam = main?.Placement?.RamGb ?? 0;
+        var (fb, fbEstOnly) = FallbackOf(cats, i.Installed, t, main?.Name, ctx, i.Exclude, i.Gallery, mainGpu, main?.ParamsB ?? 0,
+                                         active.Fallback, mainRam, v["fallback"].Bad,
+                                         SwitchMargin + (v["fallback"].IsGood(active.Fallback) ? GoodMargin : 0), cloudModels, main);
+        if (fbEstOnly && !notes.Contains("estimate_only_kept")) notes.Add("estimate_only_kept");
+        if (main is not null && fb is null) notes.Add("no_fallback");
+        if (main is not null && !main.Installed) notes.Add("download_needed");
+        if (fb is not null && !fb.Installed) notes.Add("fallback_download_needed");
+        if (fb is not null && ParallelNote(i.Settings) is { } pn) notes.Add(pn);
+        if (main is not null && am is not null && !ModelReading.SameModel(main.Name, am))
+        {
+            var fbNew = fb is not null && !ModelReading.SameModel(fb.Name, active.Fallback);
+            if (Memory.SwitchPauses(t, mainGpu, fbNew ? fb!.Placement?.GpuGb : 0)) notes.Add("switch_pauses_local");
+        }
+        if (!ctx.BenchmarkMode) notes.Add("no_benchmark_data");
+        var runningMain = cands.FirstOrDefault(c => ModelReading.SameModel(c.Name, am));
+        var (runningFb, _) = active.Fallback is null ? (null, false)
+            : FallbackOf(cats, i.Installed, t, main?.Name, ctx, i.Exclude, i.Gallery, mainGpu, 0, active.Fallback, mainRam, [], double.MaxValue, cloudModels);
+        if (runningFb is not null && !ModelReading.SameModel(runningFb.Name, active.Fallback)) runningFb = null;
+        return new Plan(main, fb, notes, Memory.FallbackBudget(t, mainGpu, mainRam), runningMain, runningFb,
+                        MemoryGraphic.Rows(t, main?.Placement, fb?.Placement), ctx.BenchmarkMode);
+    }
+
+    /// <summary>The fallback the routed chain really uses: its last failover target that is no cloud model.</summary>
+    public static string? ChainFallback(ModelConfig? chain, IReadOnlyList<string> cloudModels)
+        => chain?.FailoverTargets?.Where(x => !string.IsNullOrEmpty(x) && !cloudModels.Contains(x)).LastOrDefault();
+
+    /// <summary>The badge of a proposed model: active, a phase of a waiting switch with its progress, or proposed.</summary>
+    public static Coded RoleStatus(string name, string role, ActiveSetup? active, PendingSwitch? pending)
+    {
+        var pname = pending is null ? null : role == "main" ? pending.Main : pending.Fallback;
+        if (pending is not null && !string.IsNullOrEmpty(pname) && ModelReading.SameModel(pname, name))
+            return Coded.Of(pending.State, ("progress", pending.Progress.TryGetValue(pname, out var pr) ? pr : null));
+        if (ModelReading.SameModel(name, role == "main" ? active?.Main : active?.Fallback)) return Coded.Of("active");
+        return Coded.Of("proposed");
+    }
+}

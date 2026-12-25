@@ -1,0 +1,23 @@
+namespace TwoSolution.LocalAiPilot.Abstractions.Contracts;
+
+public sealed record SelectionRequest(IReadOnlyList<string>? Selected);
+
+public sealed record ApplyRequest(string? Main, string? Fallback, string? Who, string? ProposalId = null);
+
+public sealed record WhoRequest(string? Who);
+
+public sealed record RateRequest(string? Model, string? Role, string? Verdict, string? Comment, string? Who);
+
+public sealed record ProbeRequest(string? Model);
+
+/// <summary>An earlier state file to import once (selected, applied, pending, previous, history, ratings).</summary>
+public sealed record ImportRequest(IReadOnlyList<string>? Selected, AppliedData? Applied, PendingData? Pending, SetupData? Previous,
+                                   IReadOnlyList<SetupData>? History, IReadOnlyList<RatingData>? Ratings);
+
+/// <summary>The outcome of a use case: an HTTP-like status, the value or an error code with a message.</summary>
+public sealed record Outcome<T>(int Status, T? Value, string? Error = null, string? Message = null)
+{
+    public static Outcome<T> Ok(T value, int status = 200) => new(status, value);
+    public static Outcome<T> Fail(int status, string error, string message) => new(status, default, error, message);
+    public bool IsOk => Status < 300;
+}

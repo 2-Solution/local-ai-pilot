@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ADR 0001: the adapters behind the ports; Abstractions only (never Domain or Application) -->
+  <ItemGroup>
+    <ProjectReference Include="../TwoSolution.LocalAiPilot.Abstractions/TwoSolution.LocalAiPilot.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TwoSolution.LocalAiPilot.UnitTests" />
+  </ItemGroup>
+</Project>

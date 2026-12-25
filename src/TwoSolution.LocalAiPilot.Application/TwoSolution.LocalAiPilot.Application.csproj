@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ADR 0001: the use cases; Domain and Abstractions only -->
+  <ItemGroup>
+    <ProjectReference Include="../TwoSolution.LocalAiPilot.Domain/TwoSolution.LocalAiPilot.Domain.csproj" />
+    <ProjectReference Include="../TwoSolution.LocalAiPilot.Abstractions/TwoSolution.LocalAiPilot.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TwoSolution.LocalAiPilot.UnitTests" />
+  </ItemGroup>
+</Project>

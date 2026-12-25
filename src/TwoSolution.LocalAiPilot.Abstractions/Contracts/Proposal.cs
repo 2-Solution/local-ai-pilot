@@ -1,0 +1,59 @@
+namespace TwoSolution.LocalAiPilot.Abstractions.Contracts;
+
+/// <summary>GET /api/proposal (docs/api.md).</summary>
+public sealed record ProposalData(
+    IReadOnlyList<string> Usecases, string UsecaseKey, string ProposalId, ActiveData Active, HardwareData Hardware, PlanData Plan,
+    CompareData Compare, StateData State, CatalogStatus Catalog, SnapshotSummary Snapshot);
+
+public sealed record ActiveData(string? Main, string? Fallback);
+
+public sealed record HardwareData(int Gpus, double VramGb, double VramOtherGb, double? RamGb, double RamOtherGb, double RamUseGb,
+                                  double Headroom, double VramHeldGb, double? GpuBwGbs, double? RamBwGbs, double GpuFreeGb);
+
+public sealed record PlanData(CandidateData? Main, CandidateData? Fallback, IReadOnlyList<string> Notes, double FallbackBudgetGb,
+                              IReadOnlyList<MemoryRowData> Memory, bool BenchmarkMode);
+
+public sealed record MemoryRowData(string Memory, double CapacityGb, double UsableGb, double MainGb, double FallbackGb, double OtherGb, double FreeGb);
+
+public sealed record PlacementData(double GpuGb, double RamGb);
+
+public sealed record StatusData(string State, double? Progress = null);
+
+public sealed record CandidateData(
+    string Name, string Gallery, double ParamsB, double? ActiveB, double? SizeGb, PlacementData? Placement, bool Installed,
+    IReadOnlyList<string> Abilities, double Fit, bool FitAssumed, string Tier, double Quality, double? Margin, int? Context,
+    string? FitBand, double? TokS, string SpeedConfidence, string? ToolProbe, string Confidence, StatusData Status,
+    IReadOnlyList<SignalData> Signals, string Deciding, double Coverage, string Quant, IReadOnlyList<IReadOnlyDictionary<string, object?>> Filters);
+
+/// <summary>One value the quality rests on; every external value has url, date, scale_version and tier.</summary>
+public sealed record SignalData(
+    string Kind, string? Source = null, string? SourceName = null, string? Benchmark = null, string? Model = null, double? Raw = null,
+    double? Value = null, string? Url = null, string? Date = null, string? ScaleVersion = null, string? Tier = null, double? Weight = null,
+    string? License = null, string? Label = null, string? Confidence = null, bool Deciding = false);
+
+public sealed record RoleCompareData(string? From, string? To, bool Same, IReadOnlyList<IReadOnlyDictionary<string, object?>> Reasons,
+                                     IReadOnlyList<IReadOnlyDictionary<string, object?>> Tradeoffs);
+
+public sealed record CompareData(RoleCompareData Main, RoleCompareData Fallback, bool Optimal);
+
+public sealed record CatalogStatus(string Source, bool Enabled, bool Connected, int Count, string? Refreshed, string? Error);
+
+public sealed record ScaleData(double A, double B, int Overlap, string Against);
+
+public sealed record SourceSummary(string Id, string Name, string Url, string License, string AsOf, bool Frozen, int Rows, double? Cap);
+
+public sealed record SnapshotSummary(string? Date, string? Fetched, string? ScaleVersion, int Rows, IReadOnlyList<SourceSummary> Sources,
+                                     IReadOnlyDictionary<string, ScaleData> Scales, IReadOnlyList<string> Unscaled,
+                                     IReadOnlyList<string> Unmapped, IReadOnlyList<string> Refused);
+
+public sealed record HealthData(string Status, string Version, CatalogStatus Catalog, SnapshotSummary Snapshot, bool HostActions);
+
+public sealed record UseCaseData(string Id, IReadOnlyList<string> Abilities, bool Privacy);
+
+public sealed record FindingActionData(string Kind, string? ProposalId = null, string? Main = null, string? Fallback = null, string? Model = null);
+
+public sealed record FindingData(string Id, string Fingerprint, string Kind, string Severity, string Title, string Explanation,
+                                 IReadOnlyList<SignalData> Signals, IReadOnlyList<string> Usecases, IReadOnlyList<string> Models,
+                                 FindingActionData Action, IReadOnlyDictionary<string, object> Params);
+
+public sealed record FindingsData(string? Checked, IReadOnlyList<FindingData> Findings);

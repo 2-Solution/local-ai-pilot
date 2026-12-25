@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ADR 0001: API contracts and ports; the BCL only, no project reference -->
+</Project>

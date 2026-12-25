@@ -1,0 +1,16 @@
+<Project>
+  <!-- LocalAiPilot (ADR 0001): every project of the solution. No NuGet packages: only the .NET 10 shared frameworks. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <LangVersion>latest</LangVersion>
+    <Version>0.1.0</Version>
+    <Company>2Solution GmbH</Company>
+    <Authors>2Solution GmbH</Authors>
+    <Product>LocalAiPilot</Product>
+    <Copyright>Copyright 2026 2Solution GmbH</Copyright>
+  </PropertyGroup>
+</Project>
