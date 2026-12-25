@@ -167,10 +167,14 @@ public sealed class WeightsUseCase(PilotPorts ports)
             sg.RunMaxPenalty ?? d.Signals.RunMaxPenalty, sg.RatingVeto ?? d.Signals.RatingVeto, sg.RecentBonus ?? d.Signals.RecentBonus,
             sg.FairlyRecentBonus ?? d.Signals.FairlyRecentBonus, sg.FlakyToolPenalty ?? d.Signals.FlakyToolPenalty,
             sg.UnknownToolsPenalty ?? d.Signals.UnknownToolsPenalty, sg.CuratedCapabilityBonus ?? d.Signals.CuratedCapabilityBonus,
-            sg.VendorCapabilityWeight ?? d.Signals.VendorCapabilityWeight, sg.UnknownAbilityPenalty ?? d.Signals.UnknownAbilityPenalty);
+            sg.VendorCapabilityWeight ?? d.Signals.VendorCapabilityWeight, sg.UnknownAbilityPenalty ?? d.Signals.UnknownAbilityPenalty,
+            sg.DerivativeDiscount ?? d.Signals.DerivativeDiscount);
         var rk = s.Ranking;
         var ranking = rk is null ? null : new RankingWeights(rk.SwitchMargin ?? d.Ranking.SwitchMargin, rk.GoodMargin ?? d.Ranking.GoodMargin,
-            rk.MinTokPerSec ?? d.Ranking.MinTokPerSec, rk.SoftSpeedTokPerSec ?? d.Ranking.SoftSpeedTokPerSec);
+            rk.MinTokPerSec ?? d.Ranking.MinTokPerSec, rk.SoftSpeedTokPerSec ?? d.Ranking.SoftSpeedTokPerSec,
+            rk.MainMayUseRam ?? d.Ranking.MainMayUseRam, rk.FallbackMayUnloadMain ?? d.Ranking.FallbackMayUnloadMain,
+            rk.FallbackUnloadPenalty ?? d.Ranking.FallbackUnloadPenalty, rk.MinContextTokens ?? d.Ranking.MinContextTokens,
+            rk.KvCacheQ8 ?? d.Ranking.KvCacheQ8);
         var cs = s.Consensus;
         var dc = d.Consensus;
         var consensus = cs is null ? null : new ConsensusSettings(cs.Enabled ?? dc.Enabled, cs.MinSources ?? dc.MinSources, cs.Majority ?? dc.Majority,
@@ -196,11 +200,14 @@ public sealed class WeightsUseCase(PilotPorts ports)
             ["run_max_penalty"] = sg.RunMaxPenalty, ["rating_veto"] = sg.RatingVeto, ["recent_bonus"] = sg.RecentBonus,
             ["fairly_recent_bonus"] = sg.FairlyRecentBonus, ["flaky_tool_penalty"] = sg.FlakyToolPenalty, ["unknown_tools_penalty"] = sg.UnknownToolsPenalty,
             ["curated_capability_bonus"] = sg.CuratedCapabilityBonus, ["vendor_capability_weight"] = sg.VendorCapabilityWeight,
-            ["unknown_ability_penalty"] = sg.UnknownAbilityPenalty,
-        }, w.Quantization, new Dictionary<string, double>
+            ["unknown_ability_penalty"] = sg.UnknownAbilityPenalty, ["derivative_discount"] = sg.DerivativeDiscount,
+        }, w.Quantization, new Dictionary<string, object>
         {
             ["switch_margin"] = w.Ranking.SwitchMargin, ["good_margin"] = w.Ranking.GoodMargin,
             ["min_tok_per_sec"] = w.Ranking.MinTokPerSec, ["soft_speed_tok_per_sec"] = w.Ranking.SoftSpeedTokPerSec,
+            ["main_may_use_ram"] = w.Ranking.MainMayUseRam, ["fallback_may_unload_main"] = w.Ranking.FallbackMayUnloadMain,
+            ["fallback_unload_penalty"] = w.Ranking.FallbackUnloadPenalty, ["min_context_tokens"] = w.Ranking.MinContextTokens,
+            ["kv_cache_q8"] = w.Ranking.KvCacheQ8,
         }, w.Anchors, error)
         {
             Abilities = w.Abilities, Tags = w.Tags,

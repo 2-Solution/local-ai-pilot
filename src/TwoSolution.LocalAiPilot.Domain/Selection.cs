@@ -22,6 +22,14 @@ public sealed record Candidate(
     /// model that shows none ranks below the others unless a benchmark knows it (unknown is not unfit, but it is no
     /// fit either).</summary>
     public bool ShowsUseCase { get; init; } = true;
+    /// <summary>The fallback fits only with the main model unloaded: switching to it pauses the main model (ADR 0016).</summary>
+    public bool UnloadsMain { get; init; }
+    /// <summary>The context the memory accounting loaded the model with (null: the model's own default).</summary>
+    public int? LoadContext { get; init; }
+    /// <summary>The KV cache type: f16, or q8_0 when that made a tight model fit (ADR 0016).</summary>
+    public string KvCache { get; init; } = Memory.KvF16;
+    /// <summary>A smaller context or the q8_0 KV cache was needed to fit.</summary>
+    public bool LoadReduced { get; init; }
 }
 
 /// <summary>The runtime's settings the plan reads (read-only).</summary>
@@ -189,7 +197,9 @@ public static class Selection
     {
         ctx ??= ScoringContext.Heuristic(cats);
         exclude ??= []; avoid ??= []; cloudModels ??= [];
-        var budget = Memory.FallbackBudget(t, mainGb, mainRamGb);
+        var rk = ctx.W.Ranking;
+        var budget = Memory.FallbackBudget(t, mainGb, mainRamGb);      // next to the main model
+        var whole = Memory.FallbackBudget(t);                           // the whole GPU and RAM, the main model unloaded (ADR 0016)
         var context = Memory.FallbackContext();
         var seen = new HashSet<string>();
         var cands = new List<Candidate>();
@@ -219,18 +229,23 @@ public static class Selection
             var ctxLen = ModelReading.ContextLength(m) ?? m.ConfigContext;
             if (ctxLen is { } cl && cl < FallbackMinContext) continue;
             var need = Memory.Footprint(m, null, null, context);
-            if (need is null || need == 0 || need > budget) continue;
-            var pl = Memory.Place(need, t, mainGb);
+            if (need is null || need == 0) continue;
+            // next to the main model first; else, when allowed, with the main model unloaded: the whole GPU first, the
+            // rest in RAM (a MoE's routed experts first), and the speed from that placement
+            var alongside = need <= budget;
+            if (!alongside && (!rk.FallbackMayUnloadMain || need > whole)) continue;
+            var pl = alongside ? Memory.Place(need, t, mainGb) : Memory.Place(need, t);
             var (speed, conf) = Speed(m, name, shape, pl, t, ctx);
             if (speed is null || speed < ctx.W.Ranking.MinTokPerSec) continue;
             var share = trusted ? 1.0 : Capabilities.Fit(caps, cats, ctx.W);
             var tier = ModelReading.QualityTier(m);
-            var penalty = (noTools ? ctx.W.Signals.UnknownToolsPenalty : 0) + (toolCases && probe == ToolProbe.Flaky ? ctx.W.Signals.FlakyToolPenalty : 0);
+            var penalty = (noTools ? ctx.W.Signals.UnknownToolsPenalty : 0) + (toolCases && probe == ToolProbe.Flaky ? ctx.W.Signals.FlakyToolPenalty : 0)
+                          + (alongside ? 0 : rk.FallbackUnloadPenalty);
             var score = Scoring.Score(name, m, Scoring.Estimate(share, tier, p.Value, q), ctx, penalty, speed, p, caps);
             var (fam, ver) = ModelReading.Generation(name);
             var filters = new List<Coded>
             {
-                Coded.Of("memory", ("need_gb", need), ("budget_gb", budget)),
+                Coded.Of("memory", ("need_gb", need), ("budget_gb", alongside ? budget : whole)),
                 Coded.Of("speed", ("tok_s", speed), ("min", ctx.W.Ranking.MinTokPerSec)),
                 Coded.Of("not_unfit"),
                 Coded.Of("not_rated_bad"),
@@ -238,8 +253,10 @@ public static class Selection
             var cand = new Candidate(name, name, p.Value, need, ModelReading.Sorted(caps.Where(c => c.Value.Value == CapabilityValue.Has).Select(c => c.Key)), share, m.Installed, trusted, tier, q, note, fam, ver, score, filters)
             {
                 ActiveB = activeB, Placement = pl, TokS = speed, SpeedConfidence = conf, Context = ctxLen, ToolProbe = probe,
-                ReleaseDate = m.ReleaseDate, FitBand = Domain.FitBand.Of(need.Value, budget),
+                ReleaseDate = m.ReleaseDate, FitBand = Domain.FitBand.Of(need.Value, alongside ? budget : whole), UnloadsMain = !alongside,
+                LoadContext = context,
             };
+            if (!alongside) filters.Add(Coded.Of("fallback_unloads_main", ("gpu_gb", pl!.GpuGb), ("ram_gb", pl.RamGb)));
             // never dominated by the main model (stronger, faster and smaller: the fallback would add nothing); measured on
             // both sides it must also be the stronger model (scenario comparison, ADR 0009)
             if (mainCandidate is not null && (Dominates(mainCandidate, cand)
@@ -320,6 +337,7 @@ public static class Selection
         if (main is not null && fb is null) notes.Add("no_fallback");
         if (main is not null && !main.Installed) notes.Add("download_needed");
         if (fb is not null && !fb.Installed) notes.Add("fallback_download_needed");
+        if (fb is { UnloadsMain: true }) notes.Add("fallback_unloads_main");
         if (fb is not null && ParallelNote(i.Settings) is { } pn) notes.Add(pn);
         if (main is not null && am is not null && !ModelReading.SameModel(main.Name, am))
         {
@@ -331,7 +349,7 @@ public static class Selection
         var (runningFb, _) = active.Fallback is null ? (null, false)
             : FallbackOf(cats, i.Installed, t, main?.Name, ctx, i.Exclude, i.Gallery, mainGpu, 0, active.Fallback, mainRam, [], double.MaxValue, cloudModels);
         if (runningFb is not null && !ModelReading.SameModel(runningFb.Name, active.Fallback)) runningFb = null;
-        return new Plan(main, fb, notes, Memory.FallbackBudget(t, mainGpu, mainRam), runningMain, runningFb,
+        return new Plan(main, fb, notes, rk.FallbackMayUnloadMain ? Memory.FallbackBudget(t) : Memory.FallbackBudget(t, mainGpu, mainRam), runningMain, runningFb,
                         MemoryGraphic.Rows(t, main?.Placement, fb?.Placement), ctx.BenchmarkMode);
     }
 

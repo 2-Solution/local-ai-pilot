@@ -98,7 +98,8 @@ internal static class Mapping
         c.Name, c.Gallery, c.ParamsB, c.ActiveB, c.SizeGb, ToData(c.Placement), c.Installed, c.Abilities, c.Fit, c.FitAssumed, c.Tier,
         c.Strength, c.Margin, c.Context, c.FitBand, c.TokS, c.SpeedConfidence, c.ToolProbe, c.Score.Confidence, status,
         [.. Explanation.Signals(c, book, rating).Select(ToData)], rating is not null ? "rating" : c.Score.Deciding, c.Score.Coverage,
-        c.Score.QuantLabel, [.. c.Filters.Select(ToData)]);
+        c.Score.QuantLabel, [.. c.Filters.Select(ToData)],
+        c.LoadContext is null && c.KvCache == Memory.KvF16 ? null : new LoadSettingsData(c.LoadContext, c.KvCache, c.LoadReduced), c.UnloadsMain);
 
     public static HardwareData ToData(MachineTier t) => new(t.Gpus, t.VramGb, t.VramOtherGb, t.RamGb, t.RamOtherGb, t.RamUseGb, t.Headroom,
                                                              t.VramHeldGb, t.GpuBwGbs, t.RamBwGbs, Math.Round(t.GpuFree, 1));

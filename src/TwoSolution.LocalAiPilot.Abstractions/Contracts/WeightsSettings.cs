@@ -90,6 +90,9 @@ public sealed class SignalSettings
     public double? VendorCapabilityWeight { get; set; }
     /// <summary>The penalty of an unknown ability (0-1, default 0.5; unknown is not absent).</summary>
     public double? UnknownAbilityPenalty { get; set; }
+    /// <summary>The share a benchmark value loses when it is inherited from the base model of a fine-tune that has no
+    /// value of its own (0-0.9, default 0.15).</summary>
+    public double? DerivativeDiscount { get; set; }
 }
 
 /// <summary>The ranking rules.</summary>
@@ -103,4 +106,15 @@ public sealed class RankingSettings
     public double? MinTokPerSec { get; set; }
     /// <summary>Below this speed the score is softened by sqrt(tok/s / this) (default 8).</summary>
     public double? SoftSpeedTokPerSec { get; set; }
+    /// <summary>The main model may put the part that does not fit the GPU into RAM when its estimated speed stays at
+    /// MinTokPerSec or more (default true).</summary>
+    public bool? MainMayUseRam { get; set; }
+    /// <summary>The fallback may take the whole GPU and RAM when it fits only with the main model unloaded (default true).</summary>
+    public bool? FallbackMayUnloadMain { get; set; }
+    /// <summary>Points a fallback loses when it fits only with the main model unloaded (default 5).</summary>
+    public double? FallbackUnloadPenalty { get; set; }
+    /// <summary>The smallest context a tight main model may be loaded with before a weaker model is chosen (default 8192).</summary>
+    public int? MinContextTokens { get; set; }
+    /// <summary>A tight model may load with a q8_0 KV cache (half of f16) before a weaker model is chosen (default true).</summary>
+    public bool? KvCacheQ8 { get; set; }
 }

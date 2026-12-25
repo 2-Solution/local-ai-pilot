@@ -6,11 +6,15 @@ public sealed record SignalWeights(
     int MinRuns = 20, double RunOkMin = 0.8, double RunGoodMin = 0.95, double RunGoodBonus = 2.0, double RunMaxPenalty = 30.0,
     bool RatingVeto = true, double RecentBonus = 3.0, double FairlyRecentBonus = 1.5, double FlakyToolPenalty = 5.0,
     double UnknownToolsPenalty = 5.0, double CuratedCapabilityBonus = 5.0, double VendorCapabilityWeight = 0.3,
-    double UnknownAbilityPenalty = 0.5);
+    double UnknownAbilityPenalty = 0.5, double DerivativeDiscount = 0.15);
 
 /// <summary>The ranking rules: the margin a challenger needs over what runs, the extra margin over a model rated
-/// "good", the hard speed gate and the speed below which the score is softened.</summary>
-public sealed record RankingWeights(double SwitchMargin = 10, double GoodMargin = 10, double MinTokPerSec = 5, double SoftSpeedTokPerSec = 8);
+/// "good", the hard speed gate and the speed below which the score is softened; the memory rules of ADR 0016: the
+/// main model may spill into RAM when it stays fast enough, the fallback may unload the main model (at a penalty in
+/// points), and a tight model may load with a smaller context (down to MinContextTokens) and a q8_0 KV cache.</summary>
+public sealed record RankingWeights(double SwitchMargin = 10, double GoodMargin = 10, double MinTokPerSec = 5, double SoftSpeedTokPerSec = 8,
+                                    bool MainMayUseRam = true, bool FallbackMayUnloadMain = true, double FallbackUnloadPenalty = 5,
+                                    int MinContextTokens = 8192, bool KvCacheQ8 = true);
 
 /// <summary>Every weight of the scoring, with the defaults in code; the operator overrides single values (section
 /// Weights). Origins: the default trust per source origin. UseCases: per use case the weight per benchmark id
@@ -146,6 +150,9 @@ public sealed record Weights(
         if (r.SwitchMargin is < 0 or > 50 || r.GoodMargin is < 0 or > 50) e.Add("Weights:Ranking:SwitchMargin/GoodMargin: must be between 0 and 50");
         if (r.MinTokPerSec is < 0.5 or > 100) e.Add("Weights:Ranking:MinTokPerSec: must be between 0.5 and 100");
         if (r.SoftSpeedTokPerSec < r.MinTokPerSec || r.SoftSpeedTokPerSec > 200) e.Add("Weights:Ranking:SoftSpeedTokPerSec: must be between MinTokPerSec and 200");
+        if (r.FallbackUnloadPenalty is < 0 or > 50) e.Add("Weights:Ranking:FallbackUnloadPenalty: must be between 0 and 50");
+        if (r.MinContextTokens is < 2048 or > 1048576) e.Add("Weights:Ranking:MinContextTokens: must be between 2048 and 1048576");
+        if (s.DerivativeDiscount is < 0 or > 0.9) e.Add("Weights:Signals:DerivativeDiscount: must be between 0 and 0.9");
         e.AddRange(Consensus.Validate());
         return e;
     }

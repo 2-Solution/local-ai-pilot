@@ -97,7 +97,8 @@ public static class Memory
     public const double KvMbPerBPer1K = 3.5;
     /// <summary>KV cache when neither architecture nor parameters are known: 0.1 GB per 1k tokens.</summary>
     public const double KvGbPer1KUnknown = 0.1;
-    public const double KvBytesF16 = 2;
+    public const double KvBytesF16 = 2, KvBytesQ8 = 1;
+    public const string KvF16 = "f16", KvQ8 = "q8_0";
     /// <summary>The fallback serves an agent (routed coding tasks): at least 64k, or the workload's context.</summary>
     public const int FallbackMinContext = 65536;
 
@@ -177,8 +178,9 @@ public static class Memory
         return (gb, FitBand.Of(gb.Value, MainBudget(t)) != FitBand.TooTight);
     }
 
-    /// <summary>The memory the fallback may take: the GPU memory the main model leaves plus the RAM (operator decision
-    /// 25.12.2026); on a CPU machine the RAM the main model leaves.</summary>
+    /// <summary>The memory the fallback may take next to the main model: the GPU memory the main model leaves plus the
+    /// RAM it leaves (operator decision 25.12.2026); on a CPU machine the RAM the main model leaves. Without a main model
+    /// (`mainGb` 0) the whole GPU and RAM: what a fallback may take when it unloads the main model (ADR 0016).</summary>
     public static double FallbackBudget(MachineTier t, double mainGb = 0, double mainRamGb = 0)
     {
         if (t.Gpus > 0) return R1(Math.Max(0, t.GpuFree - mainGb) + Math.Max(0, t.RamUseGb - mainRamGb));

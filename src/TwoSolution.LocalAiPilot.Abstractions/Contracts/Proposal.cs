@@ -23,7 +23,12 @@ public sealed record CandidateData(
     string Name, string Gallery, double ParamsB, double? ActiveB, double? SizeGb, PlacementData? Placement, bool Installed,
     IReadOnlyList<string> Abilities, double Fit, bool FitAssumed, string Tier, double Quality, double? Margin, int? Context,
     string? FitBand, double? TokS, string SpeedConfidence, string? ToolProbe, string Confidence, StatusData Status,
-    IReadOnlyList<SignalData> Signals, string Deciding, double Coverage, string Quant, IReadOnlyList<IReadOnlyDictionary<string, object?>> Filters);
+    IReadOnlyList<SignalData> Signals, string Deciding, double Coverage, string Quant, IReadOnlyList<IReadOnlyDictionary<string, object?>> Filters,
+    LoadSettingsData? Load = null, bool UnloadsMain = false);
+
+/// <summary>How the model is to be loaded (ADR 0016): the context and the KV cache type the memory accounting chose;
+/// the caller applies them to the runtime's model config (LocalAI: context_size, cache_type_k / cache_type_v).</summary>
+public sealed record LoadSettingsData(int? Context, string KvCache, bool Reduced);
 
 /// <summary>One value the quality rests on; every external value has url, date, scale_version and tier.</summary>
 public sealed record SignalData(
@@ -89,7 +94,7 @@ public sealed record WeightsData(
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> UseCases,
     IReadOnlyDictionary<string, object> Signals,
     IReadOnlyDictionary<string, double> Quantization,
-    IReadOnlyDictionary<string, double> Ranking,
+    IReadOnlyDictionary<string, object> Ranking,
     IReadOnlyList<string> Anchors,
     string? ConfigError)
 {

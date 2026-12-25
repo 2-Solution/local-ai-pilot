@@ -1,0 +1,26 @@
+# 0016 Memory rules: fallback budget, RAM spill, tight memory, derivatives, close calls
+
+Status: accepted 2026-12-25 (operator decisions of 25.12.2026)
+
+## Context
+
+The first selection rules were conservative: the main model had to fit the GPU alone, the fallback had to fit next
+to it, a model that was a little too large was dropped for a weaker one, and a fine-tune without its own benchmark
+rows ranked with its base model's values. The scenario comparison (ADR 0009) and the operator's review showed where
+that costs quality: small GPUs got small models although a MoE with experts in RAM runs fast enough, the strongest
+fallback was dropped although switching may pause the main model, and tight models lost to weaker ones that a smaller
+context or a q8_0 KV cache would have avoided.
+
+Existing software checked: llama.cpp (`--n-cpu-moe` / `-ot` expert offload, `--cache-type-k/v q8_0`, `-c`), LocalAI
+model configs (`context_size`, `cache_type_k`, `cache_type_v`), whichllm (fit types gpu / partial / cpu with expert
+offload, context-length option) and llmfit (run modes GPU / CPU+GPU / CPU, `--max-context`). Both tools already rank
+models that spill into RAM; neither proposes a fallback.
+
+## Decision
+
+1. **Fallback budget.** The fallback may use the whole free GPU memory plus the usable RAM. A fallback that fits next
+   to the main model is preferred: one that fits only with the main model unloaded loses
+   `Weights:Ranking:FallbackUnloadPenalty` points (default 5), is marked (`unloads_main`, filter
+   `fallback_unloads_main` with its GPU and RAM part, plan note `fallback_unloads_main`) so the caller knows that
+   switching to it pauses the main model, and its speed is estimated from its own placement (the whole GPU first,
+   the rest in RAM, a MoE's routed experts first). `FallbackMayUnloadMain=false` restores the old rule.
