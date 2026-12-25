@@ -61,12 +61,28 @@ public static class Constraints
         if (c.GpuGb is { } g && !(g > 0 && double.IsFinite(g))) return ("limit_invalid", "gpu_gb must be a positive number of GB (empty = all)");
         if (c.RamGb is { } r && !(r > 0 && double.IsFinite(r))) return ("limit_invalid", "ram_gb must be a positive number of GB (empty = all)");
         if (c.Gpus is { } l && l.Any(i => i < 0)) return ("limit_invalid", "gpus must list GPU indexes (0, 1, ...)");
+        static bool Bad(double? v, double max) => v is { } x && !(x > 0 && x <= max);
+        if (Bad(c.RamBwGbs, 10000) || Bad(c.RamMtS, 20000) || Bad(c.CpuMaxRamBwGbs, 10000) || c.RamChannels is < 1 or > 24 || Bad(c.RamReadEfficiency, 1))
+            return ("hardware_invalid", "ram_bw_gbs, ram_mts and cpu_max_ram_bw_gbs must be positive, ram_channels 1-24, the read efficiency in (0, 1]");
+        if (c.MinSpeedVsLessRamPercent is { } pc && !(pc >= 0 && pc <= 100))
+            return ("speed_floor_invalid", "min_speed_vs_less_ram_percent must be between 0 and 100");
         return null;
     }
 
     /// <summary>The request's values, the defaults for what it leaves open.</summary>
     public static ConstraintsRequest Merge(ConstraintsRequest? req, ConstraintsRequest? def)
-        => new(req?.Placement ?? def?.Placement, req?.GpuGb ?? def?.GpuGb, req?.RamGb ?? def?.RamGb, req?.Gpus ?? def?.Gpus);
+        => new(req?.Placement ?? def?.Placement, req?.GpuGb ?? def?.GpuGb, req?.RamGb ?? def?.RamGb, req?.Gpus ?? def?.Gpus)
+        {
+            RamBwGbs = req?.RamBwGbs ?? def?.RamBwGbs, RamMtS = req?.RamMtS ?? def?.RamMtS, RamChannels = req?.RamChannels ?? def?.RamChannels,
+            CpuMaxRamBwGbs = req?.CpuMaxRamBwGbs ?? def?.CpuMaxRamBwGbs, RamReadEfficiency = req?.RamReadEfficiency ?? def?.RamReadEfficiency,
+            MinSpeedVsLessRamPercent = req?.MinSpeedVsLessRamPercent ?? def?.MinSpeedVsLessRamPercent,
+        };
+
+    /// <summary>The RAM bandwidth: a measured value (request, configuration, host) wins; else computed from the DIMMs and the
+    /// CPU (request and configuration before the host's detection); else assumed.</summary>
+    public static RamBandwidth Bandwidth(ConstraintsRequest c, MachineData? host)
+        => RamBandwidth.Of(c.RamBwGbs ?? host?.RamBwGbs, c.RamMtS ?? host?.RamMtS, c.RamChannels ?? host?.RamChannels,
+                           c.CpuMaxRamBwGbs ?? host?.CpuMaxRamBwGbs, c.RamReadEfficiency ?? RamBandwidth.DefaultReadEfficiency);
 
     public static PlacementMode Mode(string? p) => p?.Trim().ToLowerInvariant() switch
     {
@@ -186,14 +202,16 @@ internal static class Loader
         // the GPUs the models may use (Resources:Gpus, by index); none listed: all
         var gpus = (machine?.Gpus ?? []).Where(g => limits.Gpus is not { Count: > 0 } || limits.Gpus.Contains(g.Index)).Select(Mapping.ToDomain).ToList();
         var am = active?.Main;
-        var t0 = MachineTier.From(gpus, machine?.RamGb, ramUsedGb: machine?.RamUsedGb ?? 0, ramBwGbs: machine?.RamBwGbs);
+        var bw = Constraints.Bandwidth(limits, machine);
+        double? ramBw = bw.Source == "assumed" ? null : bw.Gbs;
+        var t0 = MachineTier.From(gpus, machine?.RamGb, ramUsedGb: machine?.RamUsedGb ?? 0, ramBwGbs: ramBw) with { RamBwSource = bw.Source };
         double held = 0;
         if (am is not null)
         {
             var m = installed.FirstOrDefault(x => x.Name == am) ?? gallery.FirstOrDefault(x => ModelReading.SameModel(x.Name, am)) ?? GalleryModel.Named(am);
             held = Memory.Footprint(m, configs.GetValueOrDefault(am), t0) ?? 0;
         }
-        var t = held > 0 ? MachineTier.From(gpus, machine?.RamGb, ramUsedGb: machine?.RamUsedGb ?? 0, vramHeldGb: held, ramBwGbs: machine?.RamBwGbs) : t0;
+        var t = held > 0 ? MachineTier.From(gpus, machine?.RamGb, ramUsedGb: machine?.RamUsedGb ?? 0, vramHeldGb: held, ramBwGbs: ramBw) with { RamBwSource = bw.Source } : t0;
         var input = new PlanInput(state.Selected, gallery, installed, t, [.. cloud], [.. installed.Select(m => m.Name)],
             new ActiveSetup(am, active?.Fallback), configs, settings is null ? null : new RuntimeSettings(settings.SingleBackend, settings.MaxActiveBackends),
             state.Ratings, book, runs.ToDictionary(k => k.Key, k => Mapping.ToDomain(k.Value)), Today(ports.Clock),

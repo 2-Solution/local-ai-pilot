@@ -14,20 +14,42 @@ internal static class Endpoints
     const string ConstraintsDoc = "Optional query: placement=auto|gpu|ram (main model on GPU and RAM by the memory rules / fully on the GPU / "
         + "RAM only, the fallback then RAM only too), gpu_gb and ram_gb (the most memory the models may take; empty = the configured "
         + "default, else all; above the machine clamped), gpus=0,1 (GPU indexes). Nothing fits: note no_candidate_for_placement or "
-        + "no_candidate_within_limits, never a silent relaxation; the answer echoes the effective limits. 400 placement_invalid / limit_invalid.";
+        + "no_candidate_within_limits, never a silent relaxation; the answer echoes the effective limits. RAM bandwidth: ram_bw_gbs "
+        + "(measured, wins), else ram_mts x 8 B x ram_channels capped by cpu_max_ram_bw_gbs, x the read efficiency; unknown: assumed "
+        + "(ram_bandwidth.source). min_speed_vs_less_ram_percent: a candidate using RAM must reach this share of the speed of the best "
+        + "candidate needing less RAM (filtered: slower_than_less_ram_alternative). 400 placement_invalid / limit_invalid / "
+        + "hardware_invalid / speed_floor_invalid.";
 
-    /// <summary>The query's constraints; null when `gpus` is no list of indexes.</summary>
-    static ConstraintsRequest? Query(string? placement, double? gpuGb, double? ramGb, string? gpus)
+    /// <summary>The optional query of the proposal, findings and check: placement, resource limits, RAM bandwidth facts,
+    /// the relative speed floor (ADR 0016).</summary>
+    public sealed record ConstraintsQuery(
+        [property: FromQuery(Name = "placement")] string? Placement,
+        [property: FromQuery(Name = "gpu_gb")] double? GpuGb,
+        [property: FromQuery(Name = "ram_gb")] double? RamGb,
+        [property: FromQuery(Name = "gpus")] string? Gpus,
+        [property: FromQuery(Name = "ram_bw_gbs")] double? RamBwGbs,
+        [property: FromQuery(Name = "ram_mts")] double? RamMtS,
+        [property: FromQuery(Name = "ram_channels")] int? RamChannels,
+        [property: FromQuery(Name = "cpu_max_ram_bw_gbs")] double? CpuMaxRamBwGbs,
+        [property: FromQuery(Name = "min_speed_vs_less_ram_percent")] double? MinSpeedVsLessRamPercent)
     {
-        List<int>? list = null;
-        if (!string.IsNullOrWhiteSpace(gpus))
+        /// <summary>The request's constraints; null when `gpus` is no list of indexes.</summary>
+        public ConstraintsRequest? Request()
         {
-            list = [];
-            foreach (var part in gpus.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                if (int.TryParse(part, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var i)) list.Add(i);
-                else return null;
+            List<int>? list = null;
+            if (!string.IsNullOrWhiteSpace(Gpus))
+            {
+                list = [];
+                foreach (var part in Gpus.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    if (int.TryParse(part, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var i)) list.Add(i);
+                    else return null;
+            }
+            return new ConstraintsRequest(string.IsNullOrWhiteSpace(Placement) ? null : Placement, GpuGb, RamGb, list)
+            {
+                RamBwGbs = RamBwGbs, RamMtS = RamMtS, RamChannels = RamChannels, CpuMaxRamBwGbs = CpuMaxRamBwGbs,
+                MinSpeedVsLessRamPercent = MinSpeedVsLessRamPercent,
+            };
         }
-        return new ConstraintsRequest(string.IsNullOrWhiteSpace(placement) ? null : placement, gpuGb, ramGb, list);
     }
 
     static IResult BadGpus() => Problems.Result(400, "limit_invalid", "gpus must list GPU indexes (0, 1, ...)");
@@ -58,9 +80,8 @@ internal static class Endpoints
          .Produces<StateData>().Doc("recommendation", "The stored state: selection, applied setup, pending switch, ratings, probes");
         g.MapPut("/selection", async (SelectionRequest req, StateUseCase u, CancellationToken ct) => R(await u.SelectAsync(req, ct)))
          .Produces<IReadOnlyList<string>>().Doc("recommendation", "Select the use cases", "Unknown ids are dropped; the answer is the stored selection.");
-        g.MapGet("/proposal", async (ProposeUseCase u, string? placement, [FromQuery(Name = "gpu_gb")] double? gpuGb, [FromQuery(Name = "ram_gb")] double? ramGb,
-                                     string? gpus, CancellationToken ct)
-                => Query(placement, gpuGb, ramGb, gpus) is { } c ? R(await u.ExecuteAsync(c, ct)) : BadGpus())
+        g.MapGet("/proposal", async (ProposeUseCase u, [AsParameters] ConstraintsQuery q, CancellationToken ct)
+                => q.Request() is { } c ? R(await u.ExecuteAsync(c, ct)) : BadGpus())
          .Produces<ProposalData>().ProducesProblem(400).Doc("recommendation", "The proposal: main and fallback with signals, comparison and memory",
             "Every external value carries its source, link, date, origin and the weights that applied; the proposal_id identifies main + fallback. "
             + ConstraintsDoc);
@@ -99,14 +120,12 @@ internal static class Endpoints
             var o = await u.ExecuteAsync(ct);
             return o.IsOk ? Results.Json(new NoteData(o.Value)) : Error(o);
         }).Produces<NoteData>().Doc("switch", "Run one switch round now (normally the background loop does)");
-        g.MapGet("/findings", async (CheckUseCase u, string? placement, [FromQuery(Name = "gpu_gb")] double? gpuGb, [FromQuery(Name = "ram_gb")] double? ramGb,
-                                     string? gpus, CancellationToken ct)
-                => Query(placement, gpuGb, ramGb, gpus) is { } c ? R(await u.GetAsync(c, ct)) : BadGpus())
+        g.MapGet("/findings", async (CheckUseCase u, [AsParameters] ConstraintsQuery q, CancellationToken ct)
+                => q.Request() is { } c ? R(await u.GetAsync(c, ct)) : BadGpus())
          .Produces<FindingsData>().ProducesProblem(400).Doc("findings", "The last findings (things that need action), each with a stable fingerprint",
             "With placement or a limit the findings are evaluated now under them. " + ConstraintsDoc);
-        g.MapPost("/check", async (CheckUseCase u, string? placement, [FromQuery(Name = "gpu_gb")] double? gpuGb, [FromQuery(Name = "ram_gb")] double? ramGb,
-                                   string? gpus, CancellationToken ct)
-                => Query(placement, gpuGb, ramGb, gpus) is { } c ? R(await u.CheckAsync(c, ct)) : BadGpus())
+        g.MapPost("/check", async (CheckUseCase u, [AsParameters] ConstraintsQuery q, CancellationToken ct)
+                => q.Request() is { } c ? R(await u.CheckAsync(c, ct)) : BadGpus())
          .Produces<FindingsData>().ProducesProblem(400).Doc("findings", "Evaluate the findings now", ConstraintsDoc);
         g.MapPost("/probe", async (ProbeRequest req, ProbeUseCase u, CancellationToken ct) =>
         {

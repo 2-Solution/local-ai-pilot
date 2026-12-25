@@ -485,6 +485,10 @@ restart, shown by `GET /api/v1/settings/weights`, every default listed in
   above the machine clamped), `Gpus` (GPU indexes, null = all): the most the models may take, every budget included.
   Both can be overridden per request ([ADR 0016](docs/adr/0016-memory-rules-and-variants.md)); nothing is relaxed
   silently.
+- `Hardware` — the RAM bandwidth of every RAM/CPU speed estimate: a measured `RamBwGbs` wins; else `RamMtS` × 8 B ×
+  `RamChannels`, capped by `CpuMaxRamBwGbs`, × `RamReadEfficiency` (0.7); unknown → 180 GB/s, reported as assumed
+  (`ram_bandwidth.source` in the proposal). The host's detection fills what is empty; per request `ram_bw_gbs`,
+  `ram_mts`, `ram_channels`, `cpu_max_ram_bw_gbs`.
 - `Ranking` — `SwitchMargin` 10, `GoodMargin` 10, `MinTokPerSec` 5, `SoftSpeedTokPerSec` 8; memory rules
   ([ADR 0016](docs/adr/0016-memory-rules-and-variants.md)): `MainMayUseRam` true, `RamSpillPenalty` 0,
   `FallbackMayUnloadMain` true, `FallbackUnloadPenalty` 5, `KvCacheQ8` true, `MinContextTokens` 8192 (fine-tune discount: `Signals:DerivativeDiscount` 0.15);

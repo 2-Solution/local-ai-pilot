@@ -2,6 +2,7 @@ using Microsoft.Extensions.Options;
 using TwoSolution.LocalAiPilot.Abstractions.Contracts;
 using TwoSolution.LocalAiPilot.Abstractions.Ports;
 using TwoSolution.LocalAiPilot.Application;
+using TwoSolution.LocalAiPilot.Domain;
 using TwoSolution.LocalAiPilot.Infrastructure;
 
 namespace TwoSolution.LocalAiPilot.Host;
@@ -40,6 +41,23 @@ public sealed class ResourcesOptions
 
     public IReadOnlyList<string> Validate()
         => Constraints.Invalid(new ConstraintsRequest(null, GpuGb, RamGb, Gpus)) is { } e ? [$"Resources: {e.Message}"] : [];
+}
+
+/// <summary>The machine facts the speed estimates need (section `Hardware`, ADR 0016): a measured `RamBwGbs` wins over
+/// everything; else the DIMMs' `RamMtS` and populated `RamChannels`, capped by the CPU's `CpuMaxRamBwGbs`, times
+/// `RamReadEfficiency`; unknown: the default, reported as assumed. The host's detection fills what is left empty; a
+/// request may override each.</summary>
+public sealed class HardwareOptions
+{
+    public double? RamBwGbs { get; set; }
+    public double? RamMtS { get; set; }
+    public int? RamChannels { get; set; }
+    public double? CpuMaxRamBwGbs { get; set; }
+    public double RamReadEfficiency { get; set; } = RamBandwidth.DefaultReadEfficiency;
+
+    public IReadOnlyList<string> Validate()
+        => Constraints.Invalid(new ConstraintsRequest { RamBwGbs = RamBwGbs, RamMtS = RamMtS, RamChannels = RamChannels, CpuMaxRamBwGbs = CpuMaxRamBwGbs,
+                                                        RamReadEfficiency = RamReadEfficiency }) is { } e ? [$"Hardware: {e.Message}"] : [];
 }
 
 /// <summary>Swagger UI at /swagger and the OpenAPI documents at /openapi/{name}.json (section `Swagger`).</summary>
@@ -100,6 +118,7 @@ internal static class OptionsSetup
         Add<SwaggerOptions>(services, config, "Swagger", _ => _ => []);
         Add<SelectionOptions>(services, config, "Selection", _ => o => o.Validate());
         Add<ResourcesOptions>(services, config, "Resources", _ => o => o.Validate());
+        Add<HardwareOptions>(services, config, "Hardware", _ => o => o.Validate());
         Add<ApiOptions>(services, config, "Api", _ => o => o.Validate());
         services.PostConfigure<ApiOptions>(o => o.Key = string.IsNullOrWhiteSpace(o.Key) ? config["LOCAL_AI_PILOT_API_KEY"] : o.Key);
         // Sources: a dictionary keyed by id (section Sources) plus the limits (section SourceSettings)

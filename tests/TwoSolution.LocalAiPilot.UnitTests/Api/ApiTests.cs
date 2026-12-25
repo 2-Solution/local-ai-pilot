@@ -209,6 +209,11 @@ public sealed class ApiTests : IDisposable
         p["limits"]!["placement"]!.GetValue<string>().ShouldBe("ram");
         p["limits"]!["requested_ram_gb"]!.GetValue<double>().ShouldBe(8);
         p["limits"]!["ram_gb"]!.GetValue<double>().ShouldBeLessThanOrEqualTo(8);
+        p["ram_bandwidth"]!["source"]!.GetValue<string>().ShouldBe("assumed");
+        var computed = JsonNode.Parse(await c.GetStringAsync("/api/v1/proposal?ram_mts=6000&ram_channels=2", Ct))!;
+        computed["ram_bandwidth"]!["source"]!.GetValue<string>().ShouldBe("computed");
+        computed["ram_bandwidth"]!["value"]!.GetValue<double>().ShouldBe(67.2);
+        (await c.GetAsync("/api/v1/proposal?ram_channels=99", Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await c.GetAsync("/api/v1/proposal?placement=cloud", Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await c.GetAsync("/api/v1/proposal?gpus=a", Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await c.PostAsync("/api/v1/check?gpu_gb=-1", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);

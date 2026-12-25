@@ -44,7 +44,8 @@ public interface IInferenceSystem
 
 public sealed record GpuData(int Index, string Name, double MemTotalMb, double MemUsedMb, double? BandwidthGbs = null);
 
-public sealed record MachineData(IReadOnlyList<GpuData> Gpus, double? RamGb, double? RamUsedGb, double? RamBwGbs = null);
+public sealed record MachineData(IReadOnlyList<GpuData> Gpus, double? RamGb, double? RamUsedGb, double? RamBwGbs = null,
+                                 double? RamMtS = null, int? RamChannels = null, double? CpuMaxRamBwGbs = null);
 
 public sealed record RunStatsData(int Runs, double? Success, double? SuccessLow, double? SuccessHigh, double? TokS = null);
 

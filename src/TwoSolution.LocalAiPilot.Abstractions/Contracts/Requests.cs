@@ -6,7 +6,21 @@ public sealed record SelectionRequest(IReadOnlyList<string>? Selected);
 /// (ADR 0016); a null field takes the configured default (sections Selection and Resources).</summary>
 public sealed record ConstraintsRequest(string? Placement = null, double? GpuGb = null, double? RamGb = null, IReadOnlyList<int>? Gpus = null)
 {
-    public bool IsEmpty => Placement is null && GpuGb is null && RamGb is null && Gpus is null;
+    /// <summary>A measured RAM bandwidth in GB/s: wins over everything (section Hardware, ADR 0016).</summary>
+    public double? RamBwGbs { get; init; }
+    /// <summary>The DIMMs' transfer rate (MT/s) and the populated memory channels: the computed RAM bandwidth.</summary>
+    public double? RamMtS { get; init; }
+    public int? RamChannels { get; init; }
+    /// <summary>The CPU's memory-controller limit in GB/s (e.g. the CCD/fabric limit on Ryzen/EPYC).</summary>
+    public double? CpuMaxRamBwGbs { get; init; }
+    /// <summary>The share of the peak a decode reaches (configuration only; default 0.7).</summary>
+    public double? RamReadEfficiency { get; init; }
+    /// <summary>A candidate that uses RAM must reach this percentage of the decode speed of the best candidate that needs
+    /// less or no RAM (overrides Weights:Ranking:MinSpeedVsLessRamPercent).</summary>
+    public double? MinSpeedVsLessRamPercent { get; init; }
+
+    public bool IsEmpty => Placement is null && GpuGb is null && RamGb is null && Gpus is null && RamBwGbs is null && RamMtS is null
+                           && RamChannels is null && CpuMaxRamBwGbs is null && MinSpeedVsLessRamPercent is null;
 }
 
 /// <summary>POST /apply: a proposal (by its id, made with the same `constraints`) or a model pair.</summary>

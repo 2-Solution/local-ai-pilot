@@ -56,10 +56,19 @@ public sealed class Startup(IConfiguration configuration)
             var weights = sp.GetRequiredService<Current<WeightsSettings>>();
             var selection = sp.GetRequiredService<Current<SelectionOptions>>();
             var resources = sp.GetRequiredService<Current<ResourcesOptions>>();
+            var hardware = sp.GetRequiredService<Current<HardwareOptions>>();
             return new PilotPorts(sp.GetRequiredService<IInferenceSystem>(), Adapters.HostActions(host, api.Key, Outbound.Handler(sp, Outbound.HostActions)),
                                   sp.GetRequiredService<IStateStore>(), sp.GetRequiredService<ISourceRegistry>(),
                                   Adapters.Clock(), Adapters.Ids(), () => weights.Value,
-                                  () => new ConstraintsRequest(selection.Value.Placement, resources.Value.GpuGb, resources.Value.RamGb, resources.Value.Gpus));
+                                  () =>
+                                  {
+                                      var hw = hardware.Value;
+                                      return new ConstraintsRequest(selection.Value.Placement, resources.Value.GpuGb, resources.Value.RamGb, resources.Value.Gpus)
+                                      {
+                                          RamBwGbs = hw.RamBwGbs, RamMtS = hw.RamMtS, RamChannels = hw.RamChannels, CpuMaxRamBwGbs = hw.CpuMaxRamBwGbs,
+                                          RamReadEfficiency = hw.RamReadEfficiency,
+                                      };
+                                  });
         });
         services.AddSingleton(sp => new StatusUseCase(sp.GetRequiredService<PilotPorts>(), Version));
         foreach (var t in new[]

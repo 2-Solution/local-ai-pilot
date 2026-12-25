@@ -85,3 +85,15 @@ close calls of 180, 37 main models with a RAM part.
   (`limits`: placement, the values asked for, the GPU memory and RAM the models may take, clamped flags).
 - A null request field takes the configured default; "all" with a configured default limit means leaving the default
   empty. The scenario harness runs with `auto` and without limits.
+
+## Effective RAM bandwidth (operator, 25.12.2026)
+
+Every RAM/CPU speed estimate (`Memory.TokensPerSecond`, with `RamExpertShare` 0.43 and `RamLayerShare` 0.30 unchanged)
+uses the bandwidth actually achievable: a measured `RamBwGbs` wins over everything; else
+`min(RamMtS × 8 bytes × RamChannels, CpuMaxRamBwGbs) × RamReadEfficiency` (0.7 by default - a decode's streaming read
+reaches about 70 % of the DIMMs' peak; the CPU's limit covers memory controllers and fabric links such as the CCDs of
+Ryzen/EPYC); without DIMM data the default 180 GB/s, reported as assumed. Inputs: section `Hardware`, the host's
+detection (aipc reads `dmidecode -t memory` when allowed, else /sys or lscpu) and per request (`ram_bw_gbs`,
+`ram_mts`, `ram_channels`, `cpu_max_ram_bw_gbs`); the response carries `ram_bandwidth: { value, source }` with
+source `measured | computed | assumed`. The 18 recorded llama.cpp measurements and the whichllm GPU breadth check run
+with unknown RAM data and are therefore unchanged (median ×1.13, worst ×1.44; 241 GPUs, median ×1.17).

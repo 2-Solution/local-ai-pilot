@@ -19,6 +19,28 @@ public sealed record ResourceLimits(double? GpuGb = null, double? RamGb = null)
     public static readonly ResourceLimits None = new();
 }
 
+/// <summary>The RAM bandwidth every RAM/CPU speed estimate uses (ADR 0016): the bandwidth actually achievable, and
+/// where it comes from - `measured`, `computed` from the DIMMs and the CPU, or `assumed` (the default).</summary>
+public sealed record RamBandwidth(double Gbs, string Source)
+{
+    /// <summary>The share of the peak a decode's streaming read reaches (STREAM-like; desktop DDR4/DDR5 0.7-0.8, servers less).</summary>
+    public const double DefaultReadEfficiency = 0.7;
+
+    /// <summary>A measured value wins; else min(MT/s x 8 bytes x populated channels, the CPU's memory-controller limit) x
+    /// the read efficiency; else the default, marked assumed.</summary>
+    public static RamBandwidth Of(double? measuredGbs, double? mtS, int? channels, double? cpuMaxGbs, double efficiency = DefaultReadEfficiency)
+    {
+        if (measuredGbs is > 0) return new(Math.Round(measuredGbs.Value, 1), "measured");
+        if (mtS is > 0 && channels is > 0)
+        {
+            var peak = mtS.Value * 8 * channels.Value / 1000;                 // GB/s of the populated channels
+            if (cpuMaxGbs is > 0) peak = Math.Min(peak, cpuMaxGbs.Value);    // the controller / fabric limit (e.g. CCDs on Ryzen/EPYC)
+            return new(Math.Round(peak * efficiency, 1), "computed");
+        }
+        return new(MachineTier.DefaultRamBw, "assumed");
+    }
+}
+
 /// <summary>Where a model sits: GB on the GPU and GB in RAM.</summary>
 public sealed record Placement(double GpuGb, double RamGb);
 
@@ -42,6 +64,12 @@ public sealed record MachineTier(int Gpus, double VramGb, double VramOtherGb, do
         return new(gpus.Count, R1(vram), R1(other), ramGb, R1(ramUsedGb), R1(ramUse), headroom, R1(Math.Min(vramHeldGb, used)),
                    bws.Count > 0 ? bws.Min() : null, ramBwGbs is > 0 ? ramBwGbs : null);
     }
+
+    /// <summary>Where `RamBwGbs` comes from: measured, computed or assumed (no value: the default, assumed).</summary>
+    public string RamBwSource { get; init; } = "measured";
+
+    /// <summary>The RAM bandwidth the speed estimates use and its source.</summary>
+    public RamBandwidth RamBandwidth => RamBwGbs is > 0 ? new(RamBwGbs.Value, RamBwSource) : new(DefaultRamBw, "assumed");
 
     /// <summary>A resource limit on the GPU memory the models may take (null = no limit).</summary>
     public double? GpuCapGb { get; init; }

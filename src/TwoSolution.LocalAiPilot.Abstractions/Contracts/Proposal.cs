@@ -7,9 +7,14 @@ public sealed record ProposalData(
 {
     /// <summary>The placement and resource limits the proposal was made with (ADR 0016).</summary>
     public LimitsData? Limits { get; init; }
+    /// <summary>The RAM bandwidth every RAM/CPU speed estimate used, and whether it was measured, computed or assumed.</summary>
+    public RamBandwidthData? RamBandwidth { get; init; }
 }
 
 public sealed record ActiveData(string? Main, string? Fallback);
+
+/// <summary>The RAM bandwidth in GB/s and its source: measured | computed | assumed (ADR 0016).</summary>
+public sealed record RamBandwidthData(double Value, string Source);
 
 /// <summary>The constraints a proposal was made with (ADR 0016): the placement, the limits asked for (null = all), the
 /// GPUs used, and the effective memory the models may take - a limit above the machine clamped to it.</summary>
