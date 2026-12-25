@@ -11,6 +11,9 @@ using TwoSolution.LocalAiPilot.Infrastructure;
 
 namespace TwoSolution.LocalAiPilot.Host;
 
+/// <summary>An HTTP handler every outbound call uses instead of the network (tests register one; normally none).</summary>
+public sealed record OutboundHttp(HttpMessageHandler Handler);
+
 /// <summary>The composition root: options (validated at start, reloaded on change), adapters behind the ports, the use
 /// cases, the background loops; the HTTP pipeline with the Bearer check, the endpoints (which only call use cases), the
 /// OpenAPI documents and Swagger UI.</summary>
@@ -29,7 +32,7 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton(sp =>
         {
             var inf = sp.GetRequiredService<IOptions<InferenceOptions>>().Value;
-            return Adapters.Inference(inf, sp.GetRequiredService<IOptions<ChainOptions>>().Value);
+            return Adapters.Inference(inf, sp.GetRequiredService<IOptions<ChainOptions>>().Value, sp.GetService<OutboundHttp>()?.Handler);
         });
         services.AddSingleton(sp =>
         {
@@ -37,14 +40,14 @@ public sealed class Startup(IConfiguration configuration)
             var sources = sp.GetRequiredService<Current<SourcesOptions>>();
             var data = sp.GetRequiredService<IOptionsMonitor<DataOptions>>();
             return Adapters.Sources(() => sources.Value, () => data.CurrentValue.Dir, sp.GetRequiredService<IInferenceSystem>(), inf,
-                                    sp.GetServices<ISourceConnectorFactory>());
+                                    sp.GetServices<ISourceConnectorFactory>(), sp.GetService<OutboundHttp>()?.Handler);
         });
         services.AddSingleton(sp =>
         {
             var host = sp.GetRequiredService<IOptions<HostActionsOptions>>().Value;
             var api = sp.GetRequiredService<IOptions<ApiOptions>>().Value;
             var weights = sp.GetRequiredService<Current<WeightsSettings>>();
-            return new PilotPorts(sp.GetRequiredService<IInferenceSystem>(), Adapters.HostActions(host, api.Key),
+            return new PilotPorts(sp.GetRequiredService<IInferenceSystem>(), Adapters.HostActions(host, api.Key, sp.GetService<OutboundHttp>()?.Handler),
                                   Adapters.Store(sp.GetRequiredService<IOptions<DataOptions>>().Value), sp.GetRequiredService<ISourceRegistry>(),
                                   Adapters.Clock(), Adapters.Ids(), () => weights.Value);
         });
