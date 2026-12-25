@@ -442,7 +442,8 @@ Migrations run at start. The JSON files of earlier versions (`state.json`, `snap
 - **Health** ([ADR 0014](docs/adr/0014-health-resilience-problem-details.md)): `/health/live` for liveness (the image's
   `HEALTHCHECK`), `/health/startup` for the database migration, `/health/ready` for readiness. Readiness is
   `Degraded` (still 200) while LocalAI is unreachable or no snapshot exists yet, and `Unhealthy` (503) only when the
-  database fails. Answers never contain a connection string or a key.
+  database fails. Answers never contain a connection string or a key. Without curl in the image a compose
+  healthcheck uses the binary itself: `dotnet TwoSolution.LocalAiPilot.Host.dll --probe /health/ready`.
 
 ## Logging
 

@@ -5,12 +5,14 @@ using Microsoft.Extensions.Configuration.Json;
 namespace TwoSolution.LocalAiPilot.Host;
 
 /// <summary>LocalAiPilot (a project by 2Solution GmbH): the generic host with Startup. `--probe` is the container's
-/// health check (GET /health/live on the local port).</summary>
+/// health check (GET /health/live on the local port; `--probe /health/ready` checks readiness, e.g. in a compose
+/// healthcheck).</summary>
 public static class Program
 {
     public static async Task<int> Main(string[] args)
     {
-        if (args.Contains("--probe")) return await Probe();
+        var i = Array.IndexOf(args, "--probe");
+        if (i >= 0) return await Probe(i + 1 < args.Length && args[i + 1] is "/health/ready" or "/health/startup" or "/health/live" ? args[i + 1] : "/health/live");
         await CreateHostBuilder(args).Build().RunAsync();
         return 0;
     }
@@ -36,13 +38,13 @@ public static class Program
         b.Sources.Insert(Math.Clamp(at, 0, b.Sources.Count), new OverlayConfigurationSource(dir));
     }
 
-    static async Task<int> Probe()
+    static async Task<int> Probe(string path)
     {
         var port = (Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS") ?? "8080").Split(';', ',')[0];
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
-            return (await http.GetAsync($"http://127.0.0.1:{port}/health/live")).IsSuccessStatusCode ? 0 : 1;
+            return (await http.GetAsync($"http://127.0.0.1:{port}{path}")).IsSuccessStatusCode ? 0 : 1;
         }
         catch (HttpRequestException) { return 1; }
         catch (TaskCanceledException) { return 1; }
