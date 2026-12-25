@@ -353,6 +353,45 @@ public static class Memory
         return new(full, false, null, ctx0, kv0, false, false, gpuOnly);
     }
 
+    /// <summary>The parallel requests whose KV cache fits a main model loaded as `fit` says (ADR 0017): each request
+    /// holds the KV cache of the loaded context. llama.cpp and the like: one cache is in the footprint, more fit into the
+    /// room the tight band of the budget leaves. vLLM: its share of the GPU minus the weights and buffers is the KV pool.
+    /// Null when the size or, for vLLM, the weights are unknown.</summary>
+    public static int? Slots(GalleryModel m, ModelConfig? cfg, MainFitResult fit, double? activeB)
+    {
+        if (fit.Gb is not { } gb) return null;
+        var kvBytes = fit.KvCache == KvQ8 ? KvBytesQ8 : cfg?.KvBytes ?? KvBytesF16;
+        var perSeq = KvGb(fit.Context ?? ContextOf(m, cfg), m.Architecture, activeB, kvBytes);
+        if (ModelReading.Vllm(m, cfg?.Backend))
+        {
+            if (WeightsGb(m) is not { } w || perSeq <= 0) return null;
+            return Math.Clamp((int)Math.Floor(Math.Max(0, gb - w - OverheadGb) / perSeq + 1e-9), 1, Throughput.MaxConcurrencyCap);
+        }
+        return Throughput.MaxConcurrency(fit.BudgetGb * FitBand.TightMax - gb, perSeq);
+    }
+
+    /// <summary>Load settings that give a main model room for `n` parallel requests (ADR 0017), the way tight memory is
+    /// handled (ADR 0016): the q8_0 KV cache, then half the context and so on down to `minContext` - a smaller context per
+    /// request buys more requests at once. Null when none reaches `n` (or the model is sized by vLLM's share).</summary>
+    public static MainFitResult? SlotFit(GalleryModel m, MachineTier t, ModelConfig? cfg, MainFitResult fit, int n, double? activeB, int minContext = 8192, bool kvQ8 = true)
+    {
+        cfg ??= new ModelConfig();
+        if (fit.Placement is null || fit.Gb is null || ModelReading.Vllm(m, cfg.Backend)) return null;
+        var ctx0 = fit.Context ?? ContextOf(m, cfg);
+        var kv0 = fit.KvCache == KvQ8 ? KvBytesQ8 : cfg.KvBytes ?? KvBytesF16;
+        var tries = new List<(int Ctx, double Kv)>();
+        if (kvQ8 && kv0 > KvBytesQ8) tries.Add((ctx0, KvBytesQ8));
+        for (var c = ctx0 / 2; c >= minContext; c /= 2) tries.Add((c, kvQ8 ? Math.Min(kv0, KvBytesQ8) : kv0));
+        foreach (var (c, kv) in tries)
+        {
+            if (Footprint(m, cfg with { KvBytes = kv }, t, c) is not { } gb || FitBand.Of(gb, fit.BudgetGb) == FitBand.TooTight) continue;
+            var pl = Place(gb, t)! with { RamOverheadGb = fit.Placement.RamOverheadGb, RamOverheadSource = fit.Placement.RamOverheadSource };
+            var r = new MainFitResult(gb, true, pl, c, kv <= KvBytesQ8 ? KvQ8 : KvF16, true, fit.Spills, fit.BudgetGb);
+            if (Slots(m, cfg with { KvBytes = kv }, r, activeB) >= n) return r;
+        }
+        return null;
+    }
+
     /// <summary>The memory the fallback may take next to the main model: the GPU memory the main model leaves plus the
     /// RAM it leaves (operator decision 25.12.2026); on a CPU machine the RAM the main model leaves. Without a main model
     /// (`mainGb` 0) the whole GPU and RAM: what a fallback may take when it unloads the main model (ADR 0016).</summary>

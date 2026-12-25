@@ -136,11 +136,10 @@ public static class Selection
     /// <summary>The main candidate's speed under the expected parallel requests (ADR 0017): the KV cache per sequence at
     /// the loaded context, the room the fit leaves for more sequences, the batched throughput.</summary>
     static LoadSpeed LoadOf(GalleryModel m, ModelShape shape, Placement? pl, MachineTier t, ScoringContext ctx, ModelConfig? cfg, double? single,
-                            Memory.MainFitResult fit, double? size)
+                            Memory.MainFitResult fit)
     {
         var kvBytes = cfg?.KvBytes ?? Memory.KvBytesF16;
-        var perSeq = Memory.KvGb(fit.Context ?? Memory.ContextOf(m, cfg), m.Architecture, shape.ActiveB, kvBytes);
-        int? maxConc = size is { } sg ? Throughput.MaxConcurrency(fit.BudgetGb * FitBand.TightMax - sg, perSeq) : null;
+        var maxConc = Memory.Slots(m, cfg, fit, shape.ActiveB);
         if (ctx.Concurrency <= 1) return new LoadSpeed(1, single, single, single, maxConc, LoadSpeed.Single);
         var kvRead = Memory.KvGb(Memory.KvReadContext, m.Architecture, shape.ActiveB, kvBytes);
         return Throughput.Under(ctx.Concurrency, single, EstimateSpeed(m, shape, pl, t, cfg), shape, m.Architecture, pl, t,
@@ -166,6 +165,7 @@ public static class Selection
         exclude ??= []; avoid ??= []; trusted ??= [];
         var have = (onDisk ?? []).Where(n => !string.IsNullOrEmpty(n)).ToList();
         var outp = new List<Candidate>();
+        var tooFewSlots = new List<Candidate>();            // cannot hold the expected parallel requests (ADR 0017)
         var seen = new HashSet<string>();
         foreach (var m in gallery)
         {
@@ -192,10 +192,14 @@ public static class Selection
             var p = ModelReading.SizeParams(gname) ?? 0;
             var shape = Shapes.Of(m, p > 0 ? p : null, gname);
             double? activeB = shape.ActiveB;
+            // too few parallel slots for the expected requests: a smaller KV cache or context per request first (ADR 0017)
+            if (ctx.Concurrency > 1 && Memory.Slots(m, fit.KvCache == Memory.KvQ8 ? (cfg ?? new ModelConfig()) with { KvBytes = Memory.KvBytesQ8 } : cfg, fit, activeB) is { } s0
+                && s0 < ctx.Concurrency && Memory.SlotFit(m, t, cfg, fit, ctx.Concurrency, activeB, rk.MinContextTokens, rk.KvCacheQ8) is { } more)
+                (fit, size) = (more, more.Gb);
             var pl = fit.Placement ?? Memory.Place(size, t);
             var loadCfg = fit.KvCache == Memory.KvQ8 ? (cfg ?? new ModelConfig()) with { KvBytes = Memory.KvBytesQ8 } : cfg;
             var (tokS, conf) = Speed(m, name, shape, pl, t, ctx, loadCfg);
-            var load = LoadOf(m, shape, pl, t, ctx, loadCfg, tokS, fit, size);
+            var load = LoadOf(m, shape, pl, t, ctx, loadCfg, tokS, fit);
             if (ctx.Concurrency > 1) tokS = load.PerUserTokS;        // judged by the speed each user sees under load (ADR 0017)
             if (tokS is { } ts && ts < ctx.W.Ranking.MinTokPerSec && name != active) continue; // too slow to answer (the running one stays judged)
             if (fit.Spills && tokS is null && name != active) continue;                         // RAM spill needs a known speed (ADR 0016)
@@ -214,14 +218,27 @@ public static class Selection
             if (fit.Spills && pl is not null)
                 filters.Add(Coded.Of("memory_split", ("gpu_gb", pl.GpuGb), ("ram_gb", pl.RamGb), ("experts_in_ram", shape.IsMoe), ("tok_s", tokS)));
             if (fit.Reduced) filters.Add(Coded.Of("load_settings", ("context", fit.Context), ("kv_cache", fit.KvCache)));
-            outp.Add(new Candidate(name, gname, p, size, ModelReading.Sorted(caps.Where(c => c.Value.Value == CapabilityValue.Has).Select(c => c.Key)), share, m.Installed || variants.Count > 0, assumed,
+            var cand = new Candidate(name, gname, p, size, ModelReading.Sorted(caps.Where(c => c.Value.Value == CapabilityValue.Has).Select(c => c.Key)), share, m.Installed || variants.Count > 0, assumed,
                                    tier, card, note, fam, ver, score, filters)
             {
                 ActiveB = activeB, TokS = tokS, SpeedConfidence = conf, Context = ctxLen, ReleaseDate = m.ReleaseDate,
                 ShowsUseCase = assumed || Capabilities.Shows(caps, cats, ctx.W),
                 FitBand = size is { } sg ? Domain.FitBand.Of(sg, fit.BudgetGb) : null,
                 Placement = pl, LoadContext = fit.Context, KvCache = fit.KvCache, LoadReduced = fit.Reduced, Load = load,
-            });
+            };
+            if (ctx.Concurrency > 1 && load.MaxConcurrency is { } mc && mc < ctx.Concurrency) tooFewSlots.Add(cand);
+            else outp.Add(cand);
+        }
+        // a model that cannot hold the expected parallel requests at once cannot serve the load (ADR 0017); when none can,
+        // the one with the most room is taken and the plan says so
+        foreach (var x in tooFewSlots)
+            dropped?.Add(Coded.Of("too_few_parallel_slots", ("model", x.Name), ("max_concurrency", x.Load!.MaxConcurrency), ("concurrency", ctx.Concurrency)));
+        if (outp.Count == 0 && tooFewSlots.Count > 0)
+        {
+            var most = tooFewSlots.OrderByDescending(x => x.Load!.MaxConcurrency).ThenByDescending(x => x.Strength).ThenBy(x => x.Name, StringComparer.Ordinal).First();
+            dropped?.RemoveAll(c => c.Code == "too_few_parallel_slots" && Equals(c["model"], most.Name));
+            dropped?.Add(Coded.Of("no_candidate_for_concurrency", ("model", most.Name), ("max_concurrency", most.Load!.MaxConcurrency), ("concurrency", ctx.Concurrency)));
+            outp.Add(most);
         }
         outp = SpeedFloor(outp, t, ctx.W.Ranking.MinSpeedVsLessRamPercent, active, dropped, "main");
         // a RAM spill must buy a clear quality gain (ADR 0016): a spilling model stays only when no model fully on the GPU
@@ -408,6 +425,7 @@ public static class Selection
         else if (main is null && Limited(i.Tier, i.Limits)) notes.Add("no_candidate_within_limits");
         var variants = Variants.Of(main, cands, rk);
         if (variants.Count > 1) notes.Add("close_call");
+        if (dropped.Any(c => c.Code == "no_candidate_for_concurrency")) notes.Add("no_candidate_for_concurrency");
         var mainGb = main?.SizeGb ?? 0;
         if (main is not null) main = main with { Placement = main.Placement ?? Memory.Place(mainGb > 0 ? mainGb : null, t) };
         var mainGpu = main?.Placement?.GpuGb ?? 0;

@@ -115,4 +115,61 @@ public sealed class ThroughputTests
         many.Main.Load.SingleTokS.ShouldBe(one.Main.TokS);
         many.Main.Load.MaxConcurrency.ShouldNotBeNull();
     }
+
+    static readonly MachineTier Rtx4090 = MachineTier.From([new GpuReading(24576, Name: "NVIDIA GeForce RTX 4090")], 64);
+
+    [Fact]
+    public void ASmallerContextPerRequestBuysParallelSlots()
+    {
+        var g = new[] { Fx.M("dense-14b-instruct", size: "9GB") };
+        var one = Selection.Propose(new PlanInput([], g, [], Rtx4090));
+        one.Main!.LoadContext.ShouldBe(32768);
+        one.Main.Load!.MaxConcurrency!.Value.ShouldBeLessThan(16);
+        var many = Selection.Propose(new PlanInput([], g, [], Rtx4090) { Concurrency = 16 });
+        many.Main!.Name.ShouldBe("dense-14b-instruct");
+        many.Main.LoadReduced.ShouldBeTrue();
+        many.Main.KvCache.ShouldBe(Memory.KvQ8);
+        many.Main.LoadContext!.Value.ShouldBeLessThan(32768);
+        many.Main.Load!.MaxConcurrency!.Value.ShouldBeGreaterThanOrEqualTo(16);
+    }
+
+    [Fact]
+    public void AModelWithTooFewSlotsIsDroppedWithBothNumbers()
+    {
+        var g = new[] { Fx.M("dense-14b-instruct", size: "9GB"), Fx.M("dense-3b-instruct", size: "2GB") };
+        var plan = Selection.Propose(new PlanInput([], g, [], Rtx4090) { Concurrency = 60 });
+        plan.Main!.Name.ShouldBe("dense-3b-instruct");
+        var f = plan.Filtered.Single(c => c.Code == "too_few_parallel_slots");
+        f["model"].ShouldBe("dense-14b-instruct");
+        ((int)f["max_concurrency"]!).ShouldBeLessThan(60);
+        f["concurrency"].ShouldBe(60);
+        plan.Notes.ShouldNotContain("no_candidate_for_concurrency");
+        // at concurrency 1 nothing is dropped for slots
+        Selection.Propose(new PlanInput([], g, [], Rtx4090)).Filtered.ShouldNotContain(c => c.Code == "too_few_parallel_slots");
+    }
+
+    [Fact]
+    public void WhenNoneHasEnoughSlotsTheRoomiestIsTakenAndSaid()
+    {
+        var g = new[] { Fx.M("dense-14b-instruct", size: "9GB") };
+        var plan = Selection.Propose(new PlanInput([], g, [], Rtx4090) { Concurrency = 60 });
+        plan.Main!.Name.ShouldBe("dense-14b-instruct");
+        plan.Notes.ShouldContain("no_candidate_for_concurrency");
+        var f = plan.Filtered.Single(c => c.Code == "no_candidate_for_concurrency");
+        ((int)f["max_concurrency"]!).ShouldBe(plan.Main.Load!.MaxConcurrency!.Value);
+        plan.Filtered.ShouldNotContain(c => c.Code == "too_few_parallel_slots");
+        // the requests beyond the slots wait: per user = throughput of the slots / all requests
+        plan.Main.Load.PerUserTokS!.Value.ShouldBe(Math.Round(plan.Main.Load.ThroughputTokS!.Value / 60, 1), 0.051);
+    }
+
+    [Fact]
+    public void VllmSlotsComeFromItsKvPool()
+    {
+        var m = Fx.M("dense-14b-instruct:vllm", size: "18GB");
+        var cfg = new ModelConfig("vllm", 0.9);
+        var fit = Memory.MainFit(m, Rtx4090, cfg);
+        var perSeq = Memory.KvGb(Memory.ContextOf(m, cfg), m.Architecture, 14);
+        Memory.Slots(m, cfg, fit, 14).ShouldBe(Math.Max(1, (int)Math.Floor((fit.Gb!.Value - 18 - Memory.OverheadGb) / perSeq)));
+        Memory.SlotFit(m, Rtx4090, cfg, fit, 64, 14).ShouldBeNull();       // vLLM is sized by its share, no reduction
+    }
 }
