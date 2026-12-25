@@ -8,10 +8,8 @@ namespace TwoSolution.LocalAiPilot.Host;
 internal static class Endpoints
 {
     static IResult R<T>(Outcome<T> o) => o.IsOk ? Results.Json(o.Value, statusCode: o.Status) : Error(o);
-    static IResult Error<T>(Outcome<T> o) => Results.Json(new ErrorData(o.Error ?? "error", o.Message ?? ""), statusCode: o.Status);
+    static IResult Error<T>(Outcome<T> o) => Problems.Result(o.Status, o.Error ?? "error", o.Message ?? "");
 
-    /// <summary>An error answer: a stable code and a message.</summary>
-    public sealed record ErrorData(string Error, string Message);
     public sealed record CancelData(bool Ok, PendingData? Cancelled);
     public sealed record RatingResult(RatingData? Rating);
     public sealed record OkData(bool Ok);
@@ -42,7 +40,7 @@ internal static class Endpoints
          .Produces<ProposalData>().Doc("recommendation", "The proposal: main and fallback with signals, comparison and memory",
             "Every external value carries its source, link, date, origin and the weights that applied; the proposal_id identifies main + fallback.");
         g.MapPost("/apply", async (ApplyRequest req, ApplyUseCase u, SwitchSignal wake, CancellationToken ct) => Wake(wake, await u.ApplyAsync(req, ct)))
-         .Produces<PendingResult>(202).Produces<ErrorData>(409).Produces<ErrorData>(503)
+         .Produces<PendingResult>(202).ProducesProblem(409).ProducesProblem(503)
          .Doc("switch", "Apply a proposal (download, load, then switch)",
             "409 proposal_changed when proposal_id no longer matches; 503 localai_not_connected / host_actions_not_configured.");
         g.MapPost("/revert", async (WhoRequest req, ApplyUseCase u, SwitchSignal wake, CancellationToken ct) => Wake(wake, await u.RevertAsync(req, ct)))
@@ -70,7 +68,7 @@ internal static class Endpoints
         {
             var o = await u.ExecuteAsync(req, ct);
             return o.IsOk ? Results.Json(new ImportResult(true)) : Error(o);
-        }).Produces<ImportResult>().Produces<ErrorData>(409).Doc("status", "One-time import of a previous state (409 already_imported)");
+        }).Produces<ImportResult>().ProducesProblem(409).Doc("status", "One-time import of a previous state (409 already_imported)");
         g.MapPost("/switch/round", async (SwitchRoundUseCase u, CancellationToken ct) =>
         {
             var o = await u.ExecuteAsync(ct);

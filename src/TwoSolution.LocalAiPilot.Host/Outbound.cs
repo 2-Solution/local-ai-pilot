@@ -3,7 +3,7 @@ using Microsoft.Extensions.Http.Resilience;
 
 namespace TwoSolution.LocalAiPilot.Host;
 
-/// <summary>The outbound HTTP clients (ADR 0010): LocalAI, the sources and the host actions each get the standard
+/// <summary>The outbound HTTP clients (ADR 0014): LocalAI, the sources and the host actions each get the standard
 /// resilience handler of Microsoft.Extensions.Http.Resilience (retry with backoff for safe methods only, circuit
 /// breaker, attempt and total timeouts), with defaults per client that the `Resilience:{Client}` section overrides
 /// (the HttpStandardResilienceOptions shape). `Resilience:Enabled=false` turns them off. A test's OutboundHttp handler

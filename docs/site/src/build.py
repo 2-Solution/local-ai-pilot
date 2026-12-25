@@ -21,7 +21,7 @@ QUICK = """docker run -d --name local-ai-pilot -p 8040:8040 -v local-ai-pilot:/d
   -e Inference__ApiKey=your-localai-key \\
   ghcr.io/2-solution/local-ai-pilot:0.1.0
 
-curl -s localhost:8040/health
+curl -s localhost:8040/health/ready
 curl -s -H "Authorization: Bearer change-me-to-a-long-random-key" localhost:8040/api/v1/proposal"""
 
 

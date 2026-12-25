@@ -87,6 +87,13 @@ internal sealed class EfStateStore : IStateStore, IStoreHealth
         return await db.Database.CanConnectAsync(ct);
     }
 
+    public async Task<string?> SnapshotFetchedAsync(CancellationToken ct = default)
+    {
+        await EnsureAsync(ct);
+        await using var db = Db();
+        return await db.Snapshots.AsNoTracking().OrderByDescending(x => x.Id).Select(x => x.Fetched).FirstOrDefaultAsync(ct);
+    }
+
     static string Ser<T>(T v) => JsonSerializer.Serialize(v, Json);
     static T? De<T>(string? s) => string.IsNullOrEmpty(s) ? default : JsonSerializer.Deserialize<T>(s, Json);
 

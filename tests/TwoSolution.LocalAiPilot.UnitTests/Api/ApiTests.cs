@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -48,6 +49,7 @@ public sealed class PilotFactory : WebApplicationFactory<Startup>
         {
             s.AddSingleton(new OutboundHttp(Http));
             s.AddSingleton<Serilog.Core.ILogEventSink>(new MemorySink(Log));     // Serilog's ReadFrom.Services picks it up
+            s.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter>(new BoomFilter());
         });
     }
 
@@ -62,6 +64,18 @@ public sealed class PilotFactory : WebApplicationFactory<Startup>
     {
         base.Dispose(disposing);
         try { Directory.Delete(DataDir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    /// <summary>A route that throws (behind the real pipeline) to prove a 500 never shows the exception.</summary>
+    sealed class BoomFilter : Microsoft.AspNetCore.Hosting.IStartupFilter
+    {
+        public const string Secret = "internal-detail-never-shown";
+        public Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> Configure(Action<Microsoft.AspNetCore.Builder.IApplicationBuilder> next)
+            => app =>
+            {
+                next(app);
+                app.Use(async (ctx, n) => { if (ctx.Request.Path == "/boom") throw new InvalidOperationException(Secret); await n(); });
+            };
     }
 
     /// <summary>Every log event as JSON (message, rendered message, all properties, exception): what a log store would
@@ -234,5 +248,95 @@ public sealed class ApiTests : IDisposable
         (await c.GetAsync("/spec/schemas/manifest.schema.json", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await c.GetStringAsync("/swagger/index.html", Ct)).ShouldContain("/assets/local-ai-pilot-icon.svg");
         (await c.GetAsync("/assets/local-ai-pilot-icon.svg", Ct)).Content.Headers.ContentType!.MediaType.ShouldBe("image/svg+xml");
+    }
+
+    static async Task<JsonNode> Problem(HttpResponseMessage res, HttpStatusCode status)
+    {
+        res.StatusCode.ShouldBe(status);
+        res.Content.Headers.ContentType!.MediaType.ShouldBe("application/problem+json");
+        var p = JsonNode.Parse(await res.Content.ReadAsStringAsync(Ct))!;
+        p["status"]!.GetValue<int>().ShouldBe((int)status);
+        p["title"].ShouldNotBeNull();
+        p["error"].ShouldNotBeNull();
+        p["message"].ShouldNotBeNull();
+        p["correlation_id"]!.GetValue<string>().ShouldBe(res.Headers.GetValues("X-Correlation-Id").Single());
+        return p;
+    }
+
+    [Fact]
+    public async Task EveryErrorIsAProblemDetailsAnswerWithTheCorrelationId()
+    {
+        var anon = app.CreateClient();
+        (await Problem(await anon.GetAsync("/api/v1/state", Ct), HttpStatusCode.Unauthorized))["error"]!.GetValue<string>().ShouldBe("unauthorized");
+
+        var c = app.Authorized();
+        var apply = await Problem(await c.PostAsJsonAsync("/api/v1/apply", new { main = "qwen3-32b", fallback = "", who = "admin" }, Ct),
+                                  HttpStatusCode.ServiceUnavailable);
+        apply["error"]!.GetValue<string>().ShouldBe("localai_not_connected");
+        apply["instance"]!.GetValue<string>().ShouldBe("/api/v1/apply");
+
+        using var req = new HttpRequestMessage(HttpMethod.Get, "/api/v1/no-such-route");
+        req.Headers.Add("X-Correlation-Id", "trace-me-42");
+        var missing = await Problem(await c.SendAsync(req, Ct), HttpStatusCode.NotFound);
+        missing["correlation_id"]!.GetValue<string>().ShouldBe("trace-me-42");
+        missing["error"]!.GetValue<string>().ShouldBe("not_found");
+    }
+
+    [Fact]
+    public async Task AnUnhandledErrorShowsNeitherMessageNorStack()
+    {
+        var res = await app.CreateClient().GetAsync("/boom", Ct);
+        var p = await Problem(res, HttpStatusCode.InternalServerError);
+        p["error"]!.GetValue<string>().ShouldBe("internal_error");
+        p.ToJsonString().ShouldNotContain("internal-detail-never-shown");
+        p.ToJsonString().ShouldNotContain("InvalidOperationException");
+        // the log keeps it, with the correlation id
+        app.Log.ShouldContain(l => l.Contains("internal-detail-never-shown") && l.Contains(p["correlation_id"]!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task LiveStartupAndReadyNeedNoKeyAndNameEachCheck()
+    {
+        var c = app.CreateClient();
+        var live = JsonNode.Parse(await c.GetStringAsync("/health/live", Ct))!;
+        live["status"]!.GetValue<string>().ShouldBe("Healthy");
+
+        var startup = JsonNode.Parse(await c.GetStringAsync("/health/startup", Ct))!;
+        startup["status"]!.GetValue<string>().ShouldBe("Healthy");
+        startup["checks"]!.AsArray().Select(x => x!["name"]!.GetValue<string>()).ShouldBe(["database"]);
+
+        var res = await c.GetAsync("/health/ready", Ct);
+        res.StatusCode.ShouldBe(HttpStatusCode.OK);      // LocalAI unreachable and no snapshot yet: Degraded, still 200
+        var ready = JsonNode.Parse(await res.Content.ReadAsStringAsync(Ct))!;
+        ready["status"]!.GetValue<string>().ShouldBe("Degraded");
+        var checks = ready["checks"]!.AsArray().ToDictionary(x => x!["name"]!.GetValue<string>(), x => x!);
+        checks.Keys.Order().ShouldBe(["data", "database", "localai"]);
+        checks["database"]["status"]!.GetValue<string>().ShouldBe("Healthy");
+        checks["data"]["description"]!.GetValue<string>().ShouldContain("no snapshot yet");
+        checks["database"]["duration_ms"].ShouldNotBeNull();
+
+        var doc = await c.GetStringAsync("/openapi/v1.json", Ct);
+        doc.ShouldContain("/health/ready");
+        doc.ShouldContain("/health/live");
+    }
+
+    [Fact]
+    public async Task AFailingDatabaseMakesReadinessFailWithoutShowingTheConnection()
+    {
+        using var broken = new PilotFactory();
+        broken.Settings["Database:Provider"] = "postgres";
+        broken.Settings["Database:ConnectionString"] = "Host=127.0.0.1;Port=1;Username=pilot;Password=db-secret-password;Timeout=2";
+        var c = broken.CreateClient();
+        (await c.GetAsync("/health/live", Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        foreach (var path in new[] { "/health/ready", "/health/startup" })
+        {
+            var res = await c.GetAsync(path, Ct);
+            res.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
+            var body = await res.Content.ReadAsStringAsync(Ct);
+            body.ShouldContain("Unhealthy");
+            body.ShouldNotContain("db-secret-password");
+            body.ShouldNotContain("127.0.0.1");
+        }
+        broken.Log.ShouldNotContain(l => l.Contains("db-secret-password"));
     }
 }

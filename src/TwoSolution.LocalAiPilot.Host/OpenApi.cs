@@ -13,7 +13,7 @@ internal static class OpenApiSetup
     {
         services.AddOpenApi(ServiceDoc, o =>
         {
-            o.ShouldInclude = d => d.GroupName == ServiceDoc || d.RelativePath == "health";
+            o.ShouldInclude = d => d.GroupName == ServiceDoc || (d.RelativePath?.StartsWith("health", StringComparison.Ordinal) ?? false);
             o.AddDocumentTransformer((doc, _, _) =>
             {
                 doc.Info = new OpenApiInfo

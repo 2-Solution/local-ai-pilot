@@ -110,6 +110,8 @@ public interface IStoreHealth
     bool Ready { get; }
     Task<bool> CanConnectAsync(CancellationToken ct = default);
     Task InitializeAsync(CancellationToken ct = default);
+    /// <summary>When the newest source snapshot was fetched (null: none yet), without loading the snapshot.</summary>
+    Task<string?> SnapshotFetchedAsync(CancellationToken ct = default);
 }
 
 public interface IClock

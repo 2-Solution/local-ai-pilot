@@ -18,3 +18,4 @@ Context (including the existing software that was checked) · Decision · Conseq
 | [0011](0011-persistence-ef-core.md) | Persistence on EF Core (SQLite or PostgreSQL) | accepted 2026-12-25 |
 | [0012](0012-consensus-check.md) | Cross-source consensus check | accepted 2026-12-25 |
 | [0013](0013-architecture-aware-fit-and-speed.md) | Architecture-aware fit and speed | accepted 2026-12-25 |
+| [0014](0014-health-resilience-problem-details.md) | Health checks, resilience, Problem Details | accepted 2026-12-25 |

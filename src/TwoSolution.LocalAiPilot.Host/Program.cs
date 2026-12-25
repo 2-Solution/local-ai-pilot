@@ -5,7 +5,7 @@ using Microsoft.Extensions.Configuration.Json;
 namespace TwoSolution.LocalAiPilot.Host;
 
 /// <summary>LocalAiPilot (a project by 2Solution GmbH): the generic host with Startup. `--probe` is the container's
-/// health check (GET /health on the local port).</summary>
+/// health check (GET /health/live on the local port).</summary>
 public static class Program
 {
     public static async Task<int> Main(string[] args)
@@ -42,7 +42,7 @@ public static class Program
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(4) };
-            return (await http.GetAsync($"http://127.0.0.1:{port}/health")).IsSuccessStatusCode ? 0 : 1;
+            return (await http.GetAsync($"http://127.0.0.1:{port}/health/live")).IsSuccessStatusCode ? 0 : 1;
         }
         catch (HttpRequestException) { return 1; }
         catch (TaskCanceledException) { return 1; }

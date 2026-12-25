@@ -70,6 +70,9 @@ public sealed class Startup(IConfiguration configuration)
         services.AddSingleton<SwitchSignal>();
         services.AddHostedService<SwitchLoop>();
         services.AddHostedService<RefreshLoop>();
+        services.AddHostedService<Health.StoreInitializer>();
+        Health.Add(services);
+        Problems.Add(services);
         OpenApiSetup.Add(services);
     }
 
@@ -81,6 +84,7 @@ public sealed class Startup(IConfiguration configuration)
         LogStartup(app.ApplicationServices, log, swagger, key.Length > 0);
         app.Use((ctx, next) => Logging.CorrelationAsync(ctx, next));
         app.UseSerilogRequestLogging(Logging.RequestLogging);
+        Problems.UseHandlers(app);
         app.Use(async (ctx, next) =>
         {
             var p = ctx.Request.Path;
@@ -89,9 +93,8 @@ public sealed class Startup(IConfiguration configuration)
                 // the path and the client address only: never the header or the token that was sent
                 log.LogWarning("Unauthorized request to {Path} from {Remote} ({Reason})", p.Value, ctx.Connection.RemoteIpAddress?.ToString(),
                     ctx.Request.Headers.Authorization.Count == 0 ? "no Authorization header" : "wrong or malformed key");
-                ctx.Response.StatusCode = 401;
                 ctx.Response.Headers.WWWAuthenticate = "Bearer";
-                await ctx.Response.WriteAsJsonAsync(new { error = "unauthorized", message = "Bearer key missing or wrong" });
+                await Problems.WriteAsync(ctx, 401, "unauthorized", "Bearer key missing or wrong");
                 return;
             }
             await next();
@@ -108,7 +111,8 @@ public sealed class Startup(IConfiguration configuration)
         app.UseEndpoints(e =>
         {
             e.MapGet("/health", async (StatusUseCase u, CancellationToken ct) => Results.Json(await u.ExecuteAsync(ct)))
-             .WithTags("status").WithSummary("Liveness, version, catalog and snapshot status (no key needed)");
+             .WithTags("status").WithSummary("Version, catalog and snapshot status (no key needed; probes use /health/live and /health/ready)");
+            Health.Map(e);
             Endpoints.Map(e.MapGroup("/api/v1").WithGroupName(OpenApiSetup.ServiceDoc), true);
             Endpoints.Map(e.MapGroup("/api").ExcludeFromDescription(), false);
             Endpoints.MapSources(e.MapGroup("/sources").WithGroupName(OpenApiSetup.ProtocolDoc));

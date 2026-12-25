@@ -32,6 +32,7 @@ It has an HTTP API (with Swagger UI) and no user interface of its own.
 - [Works with LocalAI](#works-with-localai)
 - [Configuration](#configuration)
 - [Storage](#storage)
+- [Resilience and health](#resilience-and-health)
 - [Logging](#logging)
 - [Weighting](#weighting)
 - [Data sources and licenses](#data-sources-and-licenses)
@@ -154,7 +155,7 @@ docker run -d --name local-ai-pilot -p 8040:8040 -v local-ai-pilot:/data \
   -e Inference__ApiKey=your-localai-key \
   ghcr.io/2-solution/local-ai-pilot:0.1.0
 
-curl -s localhost:8040/health
+curl -s localhost:8040/health/ready
 curl -s -H "Authorization: Bearer change-me-to-a-long-random-key" -X POST localhost:8040/api/v1/benchmarks/refresh
 curl -s -H "Authorization: Bearer change-me-to-a-long-random-key" localhost:8040/api/v1/proposal
 ```
@@ -168,14 +169,19 @@ From source: `dotnet run --project src/TwoSolution.LocalAiPilot.Host` (.NET 10 S
 ## API
 
 Every route under `/api/v1` (alias `/api`) and `/sources` needs `Authorization: Bearer <key>` (the key from
-`LOCAL_AI_PILOT_API_KEY` or `Api:Key`, at least 16 characters). `/health`, `/swagger`, `/openapi/*.json` and `/spec/*`
-are open. JSON uses `snake_case`. The full, always current reference is the Swagger UI at **`/swagger`** (two
+`LOCAL_AI_PILOT_API_KEY` or `Api:Key`, at least 16 characters). `/health*`, `/swagger`, `/openapi/*.json` and
+`/spec/*` are open. JSON uses `snake_case`. Every error is an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)
+Problem Details answer (`application/problem+json`) with the stable code as `error`, the text as `message` and the
+request's `correlation_id`. The full, always current reference is the Swagger UI at **`/swagger`** (two
 documents: the service API and the Source Protocol). No API key (of LocalAI, of a source or of the service) is ever
 returned or logged.
 
 | Group | Route | What it does |
 |---|---|---|
-| status | `GET /health` | liveness, version, catalog and snapshot status (no key) |
+| status | `GET /health/live` | the process answers (no checks; the container health check) |
+| | `GET /health/ready` | database, LocalAI and source data, each with status and duration; 503 only when the database fails |
+| | `GET /health/startup` | the database is reachable and migrated |
+| | `GET /health` | version, catalog and snapshot status (no key) |
 | | `GET /api/v1/status` | health plus the stored state |
 | | `POST /api/v1/import` | one-time import of a previous state (409 `already_imported`) |
 | recommendation | `GET /api/v1/usecases` | the use cases and the abilities each needs |
@@ -417,6 +423,18 @@ through Entity Framework Core ([ADR 0011](docs/adr/0011-persistence-ef-core.md))
 
 Migrations run at start. The JSON files of earlier versions (`state.json`, `snapshot.json`, `metadata.json`,
 `findings.json`) are imported once and renamed to `*.imported`. The last 5 snapshots and 30 daily checks are kept.
+
+## Resilience and health
+
+- **Outbound calls** (LocalAI, sources, host actions) go through Microsoft.Extensions.Http.Resilience: retries with
+  backoff for GET only (an install or a switch is never repeated), a circuit breaker, attempt and total timeouts per
+  client (LocalAI 16 / 40 minutes for the warm-up, sources 3 / 8, host actions 4 / 10). Override with the
+  `Resilience:{LocalAi|Sources|HostActions}` sections (the `HttpStandardResilienceOptions` shape), switch off with
+  `Resilience__Enabled=false`.
+- **Health** ([ADR 0014](docs/adr/0014-health-resilience-problem-details.md)): `/health/live` for liveness (the image's
+  `HEALTHCHECK`), `/health/startup` for the database migration, `/health/ready` for readiness. Readiness is
+  `Degraded` (still 200) while LocalAI is unreachable or no snapshot exists yet, and `Unhealthy` (503) only when the
+  database fails. Answers never contain a connection string or a key.
 
 ## Logging
 
