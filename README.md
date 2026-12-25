@@ -1,11 +1,403 @@
-# Model Advisor
+# LocalAiPilot
 
-**A project by [2Solution GmbH](https://2solution.de).**
+**LocalAiPilot** — a project by [2Solution GmbH](https://2solution.de)
 
-Recommends local language models per use case and machine. It weighs hardware fit, external benchmarks (each value with a source link and date), its own run statistics and user ratings, and explains every recommendation.
+Works with [LocalAI](https://github.com/mudler/LocalAI); not affiliated with the LocalAI project.
 
-C# / .NET 10. It is used by the 2Solution AI Platform Center (AIPC).
+LocalAiPilot tells you which local AI model to run for what you do, on the machine you have, and why. You pick your
+use cases (programming, legal, research, ...). LocalAiPilot reads what your inference system can install, checks what
+fits into your GPU and RAM and runs fast enough, weighs independent benchmarks, the LocalAI gallery's own
+classification, your own run statistics and your ratings, and proposes a **main model** and a large **fallback model**.
+Every value in a proposal names its source, a link, a date and how much it was trusted. When you agree, it switches the
+models safely: download first, load, then switch, and back to the old setup if anything fails.
+
+It has an HTTP API (with Swagger UI) and no user interface of its own.
+
+- [How it works](#how-it-works)
+- [Quick start](#quick-start)
+- [API](#api)
+- [Kinds of sources](#kinds-of-sources)
+- [Write your own source](#write-your-own-source)
+- [Configuration](#configuration)
+- [Weighting](#weighting)
+- [Data sources and licenses](#data-sources-and-licenses)
+- [Used in the 2Solution AI Platform Center](#used-in-the-2solution-ai-platform-center)
+- [Development](#development)
+- [License](#license)
+
+## How it works
+
+```
+   +--------------------+        catalog, installed models,        +------------------------------+
+   |  Inference system  | <--------  download / load / switch ---- |                              |
+   |  (LocalAI)         | ---------  gallery: tags, sizes, files -> |                              |
+   +--------------------+                                          |         LocalAiPilot         |
+                                                                   |                              |
+   +--------------------+        Source Protocol v1                |  1 lineage   6 use-case score |
+   |  Sources           | ---------  benchmarks (Every Eval Ever), | 2 hard filters 7 final score |
+   |  Epoch AI, LMArena,|            capabilities, metadata,       |  3 memory    8 tool probe    |
+   |  BFCL, Hugging Face|            name mappings, measurements ->|  4 speed     9 Pareto        |
+   |  your own ...      |                                          |  5 evidence  10 keep/switch  |
+   +--------------------+                                          +------------------------------+
+                                                                       ^                  |
+                                    use cases, apply, ratings          |                  | proposal + why,
+                                                                       |                  v findings
+                                                                   +------------------------------+
+                                                                   |  Caller, e.g. aipc (the 2Solution  |
+                                                                   |  AI Platform Center) or curl  |
+                                                                   +------------------------------+
+```
+
+The proposal is computed in ten steps (details and every number in [ADR 0002](docs/adr/0002-selection-and-scoring.md)):
+
+1. **Lineage.** Each catalog entry is traced to the model it is built from (Hugging Face `base_model`, at most five
+   hops): a GGUF quantization of `Qwen/Qwen3-32B` is the same model as `Qwen/Qwen3-32B`, a fine-tune is a relative.
+2. **Hard filters.** Speech and embedding models, base models, merges, too small a context, models rated "not good"
+   for this set of use cases are dropped.
+3. **Memory.** Weights + KV cache of the context (from the architecture when known) + compute buffers must fit into
+   85 % of the GPU memory (or the RAM on a CPU machine). The fallback may use what the main model leaves on the GPU plus
+   the RAM.
+4. **Speed.** Tokens per second are estimated from the memory bandwidth and the active parameters (MoE models count
+   only their active experts), calibrated with speeds measured on this machine. Below 5 tok/s a model is out; below 8 it
+   loses points.
+5. **Evidence.** Benchmark values are looked up by evidence tier: the model itself (direct, 100 %), its base model
+   (60 %), another variant (55 %), another size of the same line (22-40 %), self-reported by the vendor (at most 40 %).
+   Old leaderboards are capped and lose 12 % per newer generation of the family.
+6. **Use-case score.** Every benchmark is mapped onto one common 0-100 scale (fitted against the anchor benchmark, at
+   least 8 shared models). Each use case is a weighted mean of its benchmarks.
+7. **Final score.** `quality = (benchmark × √coverage × tier weight + size term) × (1 − quantization penalty)`, plus an
+   estimate from the catalog's tags and the size for the part no benchmark covers, plus own run statistics, times a
+   speed factor.
+8. **Tool probe.** Five real tool calls through your runtime: a model whose tool calls break is never the fallback.
+9. **Pareto.** A model that another one beats on quality, speed and memory together is dropped.
+10. **Keep or switch.** What runs stays unless a candidate is better by at least 10 points (20 if you rated the running
+    one "good"). A gain that rests only on estimates never switches away on its own.
+
+**What LocalAI knows counts.** The LocalAI gallery tags its models (`coding`, `function-calling`, `long-context`,
+`reasoning`, ...). LocalAiPilot reads those tags as *curated* capability evidence and merges them with everything else
+by trust: own measurements (tool probe) > independent benchmarks (e.g. BFCL shows tool calling) > LocalAI's tags and
+configs > the vendor's description > the model name. An ability nobody mentions is *unknown*, not absent: a small
+penalty, never an exclusion. When **only LocalAI** says a model suits a use case and no benchmark of that use case knows
+it, the model gets its general score plus a capped bonus (5 points), with confidence "low", and the explanation says
+so with a link to the gallery entry. When LocalAI's tag and the use case's benchmarks disagree, the benchmark decides and
+both are shown.
+
+### A worked example
+
+Use case *programming*, one 24 GB GPU. Two candidates fit (numbers rounded):
+
+| | coder-a-30b (Q4_K_M) | coder-b-24b (Q4_K_M) |
+|---|---|---|
+| Evidence | SWE-bench Verified, Aider Polyglot, Terminal-Bench (Epoch AI, direct) | only the Epoch Capabilities Index; LocalAI tags it `coding` |
+| Use-case value / coverage | 62 / 0.75 | 58 (general) / 0.07 |
+| Benchmark part | (62 × √0.75 × 1.0 + 2.5) × 0.95 = **53.3** | (58 × √0.07 × 1.0 + 2.3) × 0.95 = **16.4** |
+| Estimate part (fills the gap) | 55 × 0.6 × (1 − 0.87) = **4.4** | 52 × 0.6 × (1 − 0.26) = **23.1** |
+| LocalAI-only bonus | – | **+5** (confidence low) |
+| Score | **57.7** | **44.6** |
+
+If coder-b runs today, coder-a is proposed: it is 13 points better (more than the switch margin of 10), and the
+proposal lists every value above with its source, link and date. If the gap were 8 points, coder-b would stay.
+
+## Quick start
+
+```sh
+docker run -d --name local-ai-pilot -p 8040:8040 -v local-ai-pilot:/data \
+  -e LOCAL_AI_PILOT_API_KEY=change-me-to-a-long-random-key \
+  -e Inference__BaseUrl=http://localai:8080 \
+  -e Inference__ApiKey=your-localai-key \
+  ghcr.io/2-solution/local-ai-pilot:0.1.0
+
+curl -s localhost:8040/health
+curl -s -H "Authorization: Bearer change-me-to-a-long-random-key" -X POST localhost:8040/api/v1/benchmarks/refresh
+curl -s -H "Authorization: Bearer change-me-to-a-long-random-key" localhost:8040/api/v1/proposal
+```
+
+Without `Inference__BaseUrl` the service still runs: it says "LocalAI gallery not connected", proposes from what it
+knows, and refuses to switch (503).
+
+From source: `dotnet run --project src/TwoSolution.LocalAiPilot.Host` (.NET 10 SDK), Swagger UI at
+`http://localhost:5000/swagger`.
+
+## API
+
+Every route under `/api/v1` (alias `/api`) and `/sources` needs `Authorization: Bearer <key>` (the key from
+`LOCAL_AI_PILOT_API_KEY` or `Api:Key`, at least 16 characters). `/health`, `/swagger`, `/openapi/*.json` and `/spec/*`
+are open. JSON uses `snake_case`. The full, always current reference is the Swagger UI at **`/swagger`** (two
+documents: the service API and the Source Protocol). No API key (of LocalAI, of a source or of the service) is ever
+returned or logged.
+
+| Group | Route | What it does |
+|---|---|---|
+| status | `GET /health` | liveness, version, catalog and snapshot status (no key) |
+| | `GET /api/v1/status` | health plus the stored state |
+| | `POST /api/v1/import` | one-time import of a previous state (409 `already_imported`) |
+| recommendation | `GET /api/v1/usecases` | the use cases and the abilities each needs |
+| | `PUT /api/v1/selection` | select use cases `{"selected": ["programming", "legal"]}` |
+| | `GET /api/v1/state` | selection, applied setup, waiting switch, ratings, probe results |
+| | `GET /api/v1/proposal` | main + fallback with signals, comparison with what runs, memory graphic, `proposal_id` |
+| switch | `POST /api/v1/apply` | `{"main", "fallback", "who", "proposal_id"}` → 202; 409 `proposal_changed`; 503 `localai_not_connected` / `host_actions_not_configured` |
+| | `POST /api/v1/revert` | back to the previous setup |
+| | `POST /api/v1/cancel` | cancel a waiting switch |
+| | `POST /api/v1/switch/round` | run one switch round now (normally the background loop does) |
+| ratings | `POST /api/v1/ratings` | `{"model", "role": "main"/"fallback", "verdict": "good"/"bad", "who"}` |
+| | `DELETE /api/v1/ratings/{id}` | remove a rating |
+| findings | `GET /api/v1/findings` | the last findings (things that need action) |
+| | `POST /api/v1/check` | evaluate the findings now |
+| | `POST /api/v1/probe` | run the tool-call probe on an installed model `{"model"}` |
+| sources | `GET /api/v1/sources?kind=&origin=` | every source: kinds, origin, weight, enabled, host (default or overridden), last refresh, rows, dropped, errors |
+| | `POST /api/v1/sources/validate` | check a URL against the Source Protocol v1 `{"url"}` |
+| | `GET /api/v1/benchmarks` | the snapshot: sources, scale fits, unmapped models |
+| | `POST /api/v1/benchmarks/refresh` | refresh every enabled benchmark source now |
+| settings | `GET /api/v1/settings/weights` | the effective weights (defaults merged with your overrides) |
+| protocol | `GET /sources/{id}/manifest`, `/results`, `/models`, `/models/{model}`, `/mappings`, `/measurements`, `/capabilities` | the built-in connectors in Source Protocol v1 form |
+
+A proposal (abridged):
+
+```sh
+curl -s -H "Authorization: Bearer $KEY" localhost:8040/api/v1/proposal
+```
+```json
+{
+  "usecases": ["programming"],
+  "usecase_key": "programming",
+  "proposal_id": "p-3f2a91c0",
+  "active": { "main": "devstral-24b", "fallback": null },
+  "plan": {
+    "main": {
+      "name": "qwen3-coder-30b-a3b", "quality": 57.7, "confidence": "high", "margin": 13.1, "tok_s": 61.2,
+      "speed_confidence": "estimated", "size_gb": 20.4, "abilities": ["code", "long", "tools"], "deciding": "benchmark",
+      "signals": [
+        { "kind": "benchmark", "source": "epoch", "source_name": "Epoch AI Benchmarking Hub",
+          "benchmark": "swe_bench_verified", "raw": 0.51, "value": 63.4,
+          "url": "https://epoch.ai/benchmarks/swe-bench-verified", "date": "2026-11-30", "scale_version": "s1:2026-12-25:eci",
+          "tier": "direct", "weight": 1.0, "origin": "independent", "use_case_weight": 1.0, "source_weight": 1.0 }
+      ]
+    },
+    "fallback": { "name": "gpt-oss-120b" },
+    "notes": ["download_needed"]
+  },
+  "compare": { "main": { "from": "devstral-24b", "to": "qwen3-coder-30b-a3b", "same": false } }
+}
+```
+
+Findings, for a daily check by a caller:
+
+```sh
+curl -s -H "Authorization: Bearer $KEY" -X POST localhost:8040/api/v1/check
+```
+```json
+{
+  "checked": "2026-12-25T06:00:00Z",
+  "findings": [
+    { "id": "f-better_proposal-8c1d22aa", "fingerprint": "8c1d22aa41f09b7e", "kind": "better_proposal", "severity": "info",
+      "title": "A clearly better main model is available",
+      "explanation": "qwen3-coder-30b-a3b scores 57.7 against 44.6 (+13.1, margin 10).",
+      "usecases": ["programming"], "models": ["qwen3-coder-30b-a3b", "devstral-24b"],
+      "action": { "kind": "apply-proposal", "proposal_id": "p-3f2a91c0", "main": "qwen3-coder-30b-a3b" } }
+  ]
+}
+```
+
+The fingerprint stays the same as long as the situation does (same kind, use cases, models, facts), so a caller can
+deduplicate. Kinds: `better_proposal`, `fallback_missing`, `fallback_dominated`, `tool_probe_broken`,
+`poor_run_stats`, `bad_rating`, `switch_failed`, `switch_stuck`, `refresh_refused`, `snapshot_stale`,
+`gallery_not_connected`. Actions: `apply-proposal`, `cancel-switch`, `refresh-benchmarks`, `probe`, `none`.
+
+## Kinds of sources
+
+A source delivers one or more **kinds** of data. The kind says only *what* is delivered; *how much it is trusted*
+comes from its **origin** (independent, community, vendor, curated, own) and an optional weight.
+
+| Kind | What it delivers | Document |
+|---|---|---|
+| `catalog` | installable models (name, files, size, tags, context) | `models` |
+| `benchmark` | measured results, in the [Every Eval Ever](https://github.com/evaleval/every_eval_ever) schema | `results` |
+| `metadata` | facts about one model: base model, release date, architecture | `models/{id}` |
+| `mapping` | other names of a model (leaderboard name → repository) | `mappings` |
+| `measurement` | speeds measured on named hardware | `measurements` |
+| `capability` | has / absent / unknown per ability, with origin and evidence | `capabilities` |
+
+Built-in sources (each can be switched off and pointed at another host):
+
+| Id | Kinds | Origin | Default host | Default |
+|---|---|---|---|---|
+| `localai-gallery` | catalog, capability | curated | your inference system (`Inference:BaseUrl`) | on |
+| `epoch` | benchmark | independent | https://epoch.ai | on |
+| `lmarena` | benchmark | community | https://datasets-server.huggingface.co | on |
+| `bfcl` | benchmark (frozen) | independent | https://gorilla.cs.berkeley.edu | on, weight 0.5 |
+| `huggingface` | metadata | vendor | https://huggingface.co | on |
+| `whichllm-tables` | mapping | curated | bundled | on |
+| `overrides` | mapping | curated | bundled + `overrides.json` in the data folder | on |
+| `artificial-analysis` | benchmark | independent | https://artificialanalysis.ai | **off** (its terms; needs a key) |
+
+There are no built-in legal or medical leaderboards with usable data: add them as your own sources (below). The
+`measurement` kind is read and listed but not yet used in the score.
+
+## Write your own source
+
+A source is anything that answers a few HTTP GETs with JSON — a small web service or just static files (a web server,
+GitHub raw, an S3 bucket). The minimal source has two files:
+
+`manifest.json`
+```json
+{
+  "protocol": "localaipilot-source/1",
+  "id": "acme-legal-eval",
+  "name": "ACME legal evaluation",
+  "kinds": ["benchmark"],
+  "origin": "independent",
+  "license": "CC-BY-4.0",
+  "attribution": "ACME Legal Lab, https://example.org/legal-eval (CC BY 4.0)",
+  "updated": "2026-12-20"
+}
+```
+
+`results.json` — a list of Every Eval Ever records (schema 0.3.0, one record per model):
+```json
+[
+  {
+    "schema_version": "0.3.0",
+    "evaluation_id": "acme-legal-eval/qwen3-32b/1766188800",
+    "retrieved_timestamp": "1766188800",
+    "source_metadata": { "source_type": "documentation", "source_organization_name": "ACME Legal Lab",
+                         "evaluator_relationship": "third_party" },
+    "model_info": { "name": "Qwen3-32B", "id": "Qwen/Qwen3-32B",
+                    "additional_details": { "deployment_type": "self_deployed", "model_availability": "open_weights" } },
+    "eval_library": { "name": "acme-harness", "version": "1.2" },
+    "evaluation_results": [
+      { "evaluation_name": "LegalBench",
+        "source_data": { "dataset_name": "LegalBench", "source_type": "url", "url": ["https://example.org/legal-eval"] },
+        "metric_config": { "lower_is_better": false, "min_score": 0, "max_score": 100 },
+        "score_details": { "score": 71.5 } }
+    ]
+  }
+]
+```
+
+The complete example is in [`examples/static-source`](examples/static-source). The benchmark id comes from
+`evaluation_name` (`LegalBench` → `legalbench`), so your values land in the use case that weighs that id (legal, by
+default). `evaluator_relationship: "first_party"` marks a vendor's own claim (weighed at most 40 %).
+
+1. **Host** the files so that `<base>/manifest.json` and `<base>/results.json` are reachable over https (LocalAiPilot
+   asks for `<base>/manifest` first and falls back to `.json`).
+2. **Validate**:
+   `curl -s -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"url":"https://example.org/legal-eval/"}' localhost:8040/api/v1/sources/validate`
+   The report lists per kind the valid items, the dropped ones and the first errors.
+3. **Enable** it — in appsettings, an overlay file or an environment variable:
+   `Sources__acme-legal-eval__Url=https://example.org/legal-eval/` (optional `Weight`, `ApiKey` or `ApiKeyFile`, `Refresh`).
+   No restart needed; `GET /api/v1/sources` shows it with its last refresh.
+
+Errors you may see: `Url must use https (http only for hosts in SourceSettings:AllowHttp)`; `'x' is no built-in source
+... an external source needs a Url`; `manifest: $: 'origin' is required`; `results[3]: $.model_info: 'additional_details'
+is required` (that record is dropped, the others count); `redirect to another host refused`; `the document is larger
+than 200000000 bytes`. A failing source never stops the others: its error is shown, the last good data stays.
+
+The protocol: [`spec/source-protocol.openapi.yaml`](spec/source-protocol.openapi.yaml) and the JSON Schemas in
+[`spec/schemas`](spec/schemas) (also served at `/spec/...`).
+
+## Configuration
+
+The short `appsettings.json`:
+
+```json
+{
+  "Inference": { "Provider": "localai", "BaseUrl": null, "ApiKey": null },
+  "Sources": {
+    "localai-gallery":     { "Enabled": true },
+    "epoch":               { "Enabled": true,  "Url": null },
+    "lmarena":             { "Enabled": true,  "Url": null },
+    "bfcl":                { "Enabled": true,  "Url": null, "Weight": 0.5 },
+    "huggingface":         { "Enabled": true,  "Url": null },
+    "whichllm-tables":     { "Enabled": true,  "Url": null },
+    "overrides":           { "Enabled": true },
+    "artificial-analysis": { "Enabled": false, "Url": null, "ApiKey": null }
+  },
+  "Weights": {}
+}
+```
+
+- **Sources** is a dictionary keyed by source id. A built-in id with `Url: null` uses its default host; a `Url`
+  replaces the host and keeps the connector's paths (a mirror or proxy); `Endpoints` override named hosts
+  (`huggingface`: `api`, `lmarena`: `datasets`). `localai-gallery` reads your inference system unless it has a `Url`.
+  Any other id is an external Source Protocol source and needs a `Url`. `Enabled: false` switches any source off.
+- **Optional settings** (defaults shown; every value in
+  [`appsettings.Weights.example.json`](src/TwoSolution.LocalAiPilot.Host/appsettings.Weights.example.json)):
+  `Api:Key` (or `LOCAL_AI_PILOT_API_KEY`, required, ≥ 16 characters) ·
+  `Inference:GalleryRefresh` 00:30:00, `TimeoutSeconds` 20, `WarmupTimeoutSeconds` 900, `CloudModels` "" (comma list
+  of cloud models that are never candidates) ·
+  `SourceSettings:OverlayDir` null, `AllowHttp` [] (hosts allowed over plain http), `TimeoutSeconds` 120, `MaxBytes`
+  200000000, `DefaultRefresh` 7.00:00:00 ·
+  `HostActions:BaseUrl` null, `Key` null (default: the service key), `TimeoutSeconds` 200 (the machine actions of the
+  caller: machine, active models, run statistics, set default / fallback, placement) ·
+  `Chain:Name` claude-cloud-routed, `TemplateFile` null · `Data:Dir` /data · `Swagger:Enabled` true.
+- **Environment variables** use `__` for `:` — `Inference__BaseUrl`, `Sources__epoch__Enabled=false`,
+  `Weights__Ranking__SwitchMargin=15`.
+- **Overlay folder**: every `*.json` in `SourceSettings:OverlayDir` is merged over appsettings (by key, so by source id)
+  and watched; drop a file in to add or change a source without touching the image. Order: appsettings.json <
+  appsettings.{Environment}.json < overlay folder < environment variables < command line.
+- Invalid settings are refused with their path (`Sources:my-lab: ... needs a Url`); after a reload the last valid
+  configuration stays and the error shows in `GET /api/v1/sources`.
+
+## Weighting
+
+Every weight has a default in code and can be overridden in the `Weights` section (validated, reloaded without
+restart, shown by `GET /api/v1/settings/weights`, every default listed in
+[`appsettings.Weights.example.json`](src/TwoSolution.LocalAiPilot.Host/appsettings.Weights.example.json)):
+
+- `Origins` — trust per origin: independent 1.0, community 0.7, vendor 0.4, own 1.0, curated 0 (curated sources only
+  name and classify models). A source's own `Weight` can only lower it.
+- `UseCases.<id>.Benchmarks` — which benchmark ids make up a use case, and how much each counts (0 removes one).
+  `UseCases.<id>.Abilities` — which abilities a use case needs (capability fit). New use cases and new benchmark ids
+  (from your own sources) can be added.
+- `Signals` — `EstimateTrust` 0.6 (how much a tag-and-size estimate counts while benchmarks exist),
+  `SizeTermPerDoubling` 0.5, run statistics (`MinRuns` 20, `RunOkMin` 0.8, `RunGoodMin` 0.95, `RunGoodBonus` 2,
+  `RunMaxPenalty` 30), `RatingVeto` true, `RecentBonus` 3 / `FairlyRecentBonus` 1.5, `FlakyToolPenalty` 5,
+  `UnknownToolsPenalty` 5, `CuratedCapabilityBonus` 5, `VendorCapabilityWeight` 0.3 (a vendor's claim of an ability
+  counts 0.5 + 0.5 × this), `UnknownAbilityPenalty` 0.5 (an unknown ability counts 0.25 × (1 − this)).
+- `Quantization` — the quality penalty per quantization (Q4_K_M 0.05, Q8_0 0.01, IQ2 0.35, ...).
+- `Ranking` — `SwitchMargin` 10, `GoodMargin` 10, `MinTokPerSec` 5, `SoftSpeedTokPerSec` 8.
+- `Anchors` (eci, lmarena_overall, aa_intelligence_index) and `FrozenCaps` (lmarena 82, bfcl 78).
+- `Capabilities:Tags` — the LocalAI tag → ability table (`"law": "reasoning,long"` adds a tag, `"coding": ""` removes one).
+
+Each signal in a proposal shows the weights that applied to it (`use_case_weight`, `source_weight`, `weight`).
+
+## Data sources and licenses
+
+| Source | License | Use |
+|---|---|---|
+| [Epoch AI Benchmarking Hub](https://epoch.ai/benchmarks) | CC BY 4.0 | fetched; attributed per value |
+| [LMArena](https://lmarena.ai) (leaderboard dataset on Hugging Face) | CC BY 4.0 | fetched; attributed per value |
+| [Berkeley Function Calling Leaderboard](https://gorilla.cs.berkeley.edu/leaderboard.html) | Apache-2.0 | fetched (frozen since 2025-12) |
+| [Hugging Face Hub](https://huggingface.co) model metadata | per repository | fetched (base model, dates, config) |
+| [LocalAI gallery](https://github.com/mudler/LocalAI) | per model | read from your inference system |
+| [whichllm](https://github.com/Andyyyy64/whichllm) name table `aa_names.json` | MIT | bundled (`Bundled/whichllm`) |
+| [Every Eval Ever](https://github.com/evaleval/every_eval_ever) schema | MIT | bundled (`spec/schemas/eee`) |
+| [Artificial Analysis](https://artificialanalysis.ai) | its terms | off by default; enable only if your use is allowed |
+
+Concepts adopted from whichllm, llmfit and llmrank (all MIT; no code copied besides the whichllm name table) are
+credited in [NOTICE](NOTICE) and ADR 0002. The test fixtures contain
+excerpts of Epoch AI, LMArena (CC BY 4.0) and BFCL (Apache-2.0) data.
+
+## Used in the 2Solution AI Platform Center
+
+LocalAiPilot runs as an internal service of the 2Solution AI Platform Center (aipc): the center's use-case page shows
+the proposal with every signal, applies it on request, and asks LocalAiPilot once a day (`POST /api/v1/check`) whether
+something better exists; each finding becomes a suggested action there. A UI built on LocalAiPilot follows the style
+guide of its product — inside the AI Platform Center that is aipc's `docs/STYLE-GUIDE.md` (aipc ADR 0034).
+LocalAiPilot itself has no UI; if it ever gets one, it ships `docs/STYLE-GUIDE.md` first.
+
+## Development
+
+```sh
+dotnet build LocalAiPilot.slnx
+dotnet test --solution LocalAiPilot.slnx       # unit, API, architecture and scenario tests
+```
+
+Five layers (Abstractions, Domain, Application, Infrastructure, Host) with a real `Startup.cs`; the layer rules are
+tested with ArchUnitNET. Tests use xUnit v3, Shouldly, NSubstitute and `WebApplicationFactory`. Decisions are recorded
+in [`docs/adr`](docs/adr/0000-index.md). Rules for contributors and agents: [CLAUDE.md](CLAUDE.md).
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE). Copyright 2026 2Solution GmbH; keep the [NOTICE](NOTICE) file in every copy or derivative work.
+Apache License 2.0, see [LICENSE](LICENSE). Copyright 2026 2Solution GmbH; keep the [NOTICE](NOTICE) file in every
+copy or derivative work.

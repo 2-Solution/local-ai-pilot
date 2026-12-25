@@ -13,6 +13,11 @@ and switches them safely. Read `README.md` and `docs/adr/` before changing behav
 - **LTS only**: .NET, base images and packages on the current LTS (today .NET 10).
 - **Secrets**: API keys (LocalAI, Artificial Analysis, the service's own key) come from configuration or secret files
   only; they are never logged and never returned by the API.
+- **Every decision gets an ADR in the same change**: `docs/adr/NNNN-title.md` (Status · Context incl. "Existing
+  software" research · Decision · Consequences) plus a line in `docs/adr/0000-index.md`.
+- **No own UI.** A UI built on LocalAiPilot follows the style guide of its product; inside the 2Solution AI Platform
+  Center that is aipc's `docs/STYLE-GUIDE.md` (aipc ADR 0034). If LocalAiPilot ever gets its own UI, it must ship
+  `docs/STYLE-GUIDE.md` first.
 - Builds, images and releases run through the CI workflow (`.github/workflows/ci.yml`); locally `dotnet build` and
   `dotnet test` are fine.
 

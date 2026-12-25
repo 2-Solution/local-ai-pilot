@@ -1,7 +1,30 @@
-Model Advisor
+LocalAiPilot
 Copyright 2026 2Solution GmbH (https://2solution.de)
 
 This product is developed and maintained by 2Solution GmbH.
 Any redistribution or derivative work must keep this NOTICE file and name
 2Solution GmbH as the original author, as required by Section 4(d) of the
 Apache License, Version 2.0.
+
+Works with LocalAI (https://github.com/mudler/LocalAI); not affiliated with the LocalAI project.
+
+Third-party material
+--------------------
+
+- whichllm (https://github.com/Andyyyy64/whichllm), MIT License, Copyright (c) the whichllm authors:
+  the name table aa_names.json is bundled unchanged in
+  src/TwoSolution.LocalAiPilot.Infrastructure/Bundled/whichllm (licence text and commit there).
+- Every Eval Ever (https://github.com/evaleval/every_eval_ever), MIT License, Copyright (c) EvalEval:
+  the evaluation record JSON Schema is bundled in spec/schemas/eee (licence text there).
+
+Data fetched at run time or contained in test fixtures (each value is attributed where it is shown):
+
+- Epoch AI Benchmarking Hub (https://epoch.ai/benchmarks), CC BY 4.0, "Epoch AI".
+- LMArena leaderboard (https://lmarena.ai, dataset lmarena-ai/leaderboard-dataset on Hugging Face), CC BY 4.0, "LMArena".
+- Berkeley Function Calling Leaderboard (https://gorilla.cs.berkeley.edu/leaderboard.html), Apache License 2.0,
+  UC Berkeley Gorilla.
+- Hugging Face Hub model metadata (https://huggingface.co), under each repository's terms.
+
+Concepts (ideas only, no code copied) adopted from whichllm (evidence tiers, lineage lookup), llmfit (fit bands,
+tool-call probe, quantization table) and llmrank (source URL and date per score), all MIT licensed. Details in
+docs/adr/0002-selection-and-scoring.md.

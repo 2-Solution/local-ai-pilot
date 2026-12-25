@@ -1,0 +1,16 @@
+# Architecture decision records
+
+Every decision that shapes LocalAiPilot gets an ADR in the same change that makes it (CLAUDE.md). Format: Status ·
+Context (including the existing software that was checked) · Decision · Consequences.
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-architecture.md) | Five layers, a real Startup, ArchUnitNET rules | accepted 2026-12-25 |
+| [0002](0002-selection-and-scoring.md) | Selection and scoring pipeline | accepted 2026-12-25 |
+| [0003](0003-sources-and-protocol.md) | Source Protocol v1, kinds, Every Eval Ever, configurable built-ins | accepted 2026-12-25 |
+| [0004](0004-localai-knowledge.md) | LocalAI knowledge: the capability layer | accepted 2026-12-25 |
+| [0005](0005-configurable-weights.md) | Configurable weights | accepted 2026-12-25 |
+| [0006](0006-findings-and-daily-check.md) | Findings API and the caller's daily check | accepted 2026-12-25 |
+| [0007](0007-test-stack.md) | Test stack | accepted 2026-12-25 |
+| [0008](0008-license-and-name.md) | Apache-2.0, NOTICE, the name LocalAiPilot | accepted 2026-12-25 |
+| [0009](0009-scenario-comparison.md) | Scenario comparison against real sources | accepted 2026-12-25 |
