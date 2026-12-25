@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using TwoSolution.LocalAiPilot.Abstractions.Contracts;
 using TwoSolution.LocalAiPilot.Domain;
 
@@ -7,8 +9,10 @@ namespace TwoSolution.LocalAiPilot.Application;
 /// do not fit and only after every download is complete -> loading -> switching -> applied or failed); otherwise the
 /// applied fallback is kept in the routed chain (drift check). Long steps run outside the state gate; a switch that was
 /// cancelled or replaced meanwhile is never written back.</summary>
-public sealed class SwitchRoundUseCase(PilotPorts ports)
+public sealed class SwitchRoundUseCase(PilotPorts ports, ILogger<SwitchRoundUseCase>? log = null)
 {
+    readonly ILogger log = log ?? NullLogger<SwitchRoundUseCase>.Instance;
+
     /// <summary>Probe the fallback's tool calls after it loaded; broken fails the switch (the fallback serves agents).</summary>
     public bool ProbeOnSwitch { get; init; } = true;
 
@@ -20,7 +24,9 @@ public sealed class SwitchRoundUseCase(PilotPorts ports)
         if (p is not null && p.State != SwitchPhase.Failed)
         {
             if (!rt.Enabled) return Outcome<string>.Fail(503, "localai_not_connected", "LocalAI gallery not connected");
-            return Outcome<string>.Ok(await PendingRoundAsync(p, ct));
+            var note = await PendingRoundAsync(p, ct);
+            log.LogInformation("Switch to {Main} / {Fallback} (phase {Phase}): {Note}", p.Main, p.Fallback, p.State, note);
+            return Outcome<string>.Ok(note);
         }
         if (p is not null) return Outcome<string>.Ok("failed: " + Cut(p.Error ?? "", 120));
         if (!rt.Enabled || !rt.ChainConfigured || string.IsNullOrEmpty(s.Applied?.Fallback)) return Outcome<string>.Ok("nothing waits");
@@ -31,9 +37,14 @@ public sealed class SwitchRoundUseCase(PilotPorts ports)
             var fb = SwitchMachine.ChainDrift(s, Selection.ChainFallback(new ModelConfig(FailoverTargets: targets), rt.CloudModels), targets is not null, have);
             if (fb is null) return Outcome<string>.Ok("nothing waits");
             await rt.PostChainAsync(fb, ct);
+            log.LogInformation("Failover chain restored to {Fallback}", fb);
             return Outcome<string>.Ok("chain restored: " + fb);
         }
-        catch (Exception e) { return Outcome<string>.Ok("chain check failed: " + Cut(e.Message, 120)); }
+        catch (Exception e)
+        {
+            log.LogWarning("Failover chain check failed: {Error}", Cut(e.Message, 120));
+            return Outcome<string>.Ok("chain check failed: " + Cut(e.Message, 120));
+        }
     }
 
     static string Cut(string s, int n) => s.Length > n ? s[..n] : s;

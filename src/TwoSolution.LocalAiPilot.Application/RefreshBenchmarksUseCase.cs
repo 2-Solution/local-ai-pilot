@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using TwoSolution.LocalAiPilot.Abstractions.Contracts;
 using TwoSolution.LocalAiPilot.Abstractions.Ports;
 using TwoSolution.LocalAiPilot.Abstractions.Protocol;
@@ -10,8 +12,10 @@ namespace TwoSolution.LocalAiPilot.Application;
 /// previous data when the new data lost many rows; a failed source keeps its last data and never breaks the others; the
 /// catalog's lineage is resolved into the metadata cache; per source the rows, dropped records, the catalog models it has
 /// no value for and the error are recorded.</summary>
-public sealed class RefreshBenchmarksUseCase(PilotPorts ports)
+public sealed class RefreshBenchmarksUseCase(PilotPorts ports, ILogger<RefreshBenchmarksUseCase>? log = null)
 {
+    readonly ILogger log = log ?? NullLogger<RefreshBenchmarksUseCase>.Instance;
+
     public const int RefreshDays = 7;
     /// <summary>Metadata requests per refresh (the cache fills over several refreshes on a large catalog).</summary>
     public int MaxMetadataRequests { get; init; } = 400;
@@ -66,11 +70,13 @@ public sealed class RefreshBenchmarksUseCase(PilotPorts ports)
                 fresh[cs.Id] = Mapping.ToDomain(d, w);
                 freshData[cs.Id] = d;
                 runs[cs.Id] = new SourceRunData(now, rows.Count, 0, null, false, doc.Dropped);
+                log.LogInformation("Source {Source} refreshed: {Rows} rows, {Dropped} dropped by the schema check", cs.Id, rows.Count, doc.Dropped);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception e)
             {
                 fresh[cs.Id] = null;
+                log.LogWarning("Source {Source} refresh failed: {Error}", cs.Id, Short(e));
                 runs[cs.Id] = (runs.GetValueOrDefault(cs.Id) ?? new SourceRunData(null, 0, 0, null)) with { LastRefresh = now, Error = Short(e), Refused = false };
             }
         }
@@ -78,6 +84,7 @@ public sealed class RefreshBenchmarksUseCase(PilotPorts ports)
         var enabled = (await SourceReader.EnabledAsync(ports.Sources, SourceKinds.Benchmark, ct)).Select(x => x.Id).ToHashSet();
         var prevData = (prev?.Sources ?? []).Where(x => enabled.Contains(x.Source.Id)).ToDictionary(x => x.Source.Id);
         var merged = Snapshots.Merge([.. prevData.Values.Select(x => Mapping.ToDomain(x, w))], fresh);
+        foreach (var id in merged.Refused) log.LogWarning("Source {Source}: refresh guard kept the previous data (the new data lost too many rows)", id);
         foreach (var id in merged.Refused) runs[id] = runs[id] with { Refused = true, Error = "refresh guard: the new data lost too many rows; the previous data is kept" };
         var kept = merged.Sources.Select(x => !merged.Refused.Contains(x.Source.Id) && freshData.TryGetValue(x.Source.Id, out var f) ? f : prevData[x.Source.Id]).ToList();
         foreach (var id in runs.Keys.Where(k => !enabled.Contains(k)).ToList()) runs.Remove(id);
@@ -147,8 +154,10 @@ public sealed class RefreshBenchmarksUseCase(PilotPorts ports)
 }
 
 /// <summary>The findings: evaluate now (proposal, probes, snapshot, switch state) and store them; read the last ones.</summary>
-public sealed class CheckUseCase(PilotPorts ports)
+public sealed class CheckUseCase(PilotPorts ports, ILogger<CheckUseCase>? log = null)
 {
+    readonly ILogger log = log ?? NullLogger<CheckUseCase>.Instance;
+
     public async Task<FindingsData> CheckAsync(CancellationToken ct = default)
     {
         var r = await new ProposeUseCase(ports).ComputeAsync(ct);
@@ -158,6 +167,7 @@ public sealed class CheckUseCase(PilotPorts ports)
             Loader.Now(ports.Clock), i.ToolProbes, i.RunStats, i.Ratings, l.Snapshot?.Fetched, l.Snapshot?.Refused, l.Catalog.Connected, l.Book, i.W));
         var data = new FindingsData(Loader.Now(ports.Clock), [.. findings.Select(Mapping.ToData)]);
         await ports.Store.SaveFindingsAsync(data, ct);
+        log.LogInformation("Daily check: {Count} findings {Codes}", data.Findings.Count, data.Findings.Select(f => f.Kind).Distinct().ToArray());
         return data;
     }
 

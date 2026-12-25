@@ -1,3 +1,4 @@
+using Serilog;
 using Microsoft.Extensions.Configuration.EnvironmentVariables;
 using Microsoft.Extensions.Configuration.Json;
 
@@ -19,6 +20,7 @@ public static class Program
     public static IHostBuilder CreateHostBuilder(string[] args)
         => Microsoft.Extensions.Hosting.Host.CreateDefaultBuilder(args)
             .ConfigureAppConfiguration((_, b) => AddOverlay(b))
+            .UseSerilog((ctx, services, log) => Logging.Configure(log, ctx.Configuration, ctx.HostingEnvironment.EnvironmentName, services))
             .ConfigureWebHostDefaults(w => w.UseStartup<Startup>());
 
     /// <summary>Inserts the overlay folder after the last JSON file and before the environment variables.</summary>

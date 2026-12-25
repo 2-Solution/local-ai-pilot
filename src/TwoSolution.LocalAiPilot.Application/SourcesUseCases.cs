@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using TwoSolution.LocalAiPilot.Abstractions.Contracts;
 using TwoSolution.LocalAiPilot.Abstractions.Ports;
 using TwoSolution.LocalAiPilot.Abstractions.Protocol;
@@ -94,8 +96,10 @@ public sealed class ServeSourceUseCase(PilotPorts ports)
 
 /// <summary>POST /api/v1/sources/validate: checks a URL against the Source Protocol v1 - the manifest, then every kind
 /// it lists, with the schema check per record (invalid records are counted and their first errors shown).</summary>
-public sealed class ValidateSourceUseCase(PilotPorts ports)
+public sealed class ValidateSourceUseCase(PilotPorts ports, ILogger<ValidateSourceUseCase>? log = null)
 {
+    readonly ILogger log = log ?? NullLogger<ValidateSourceUseCase>.Instance;
+
     public async Task<Outcome<ValidationReport>> ExecuteAsync(ValidateSourceRequest req, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(req.Url) || !Uri.TryCreate(req.Url, UriKind.Absolute, out _))
@@ -128,6 +132,9 @@ public sealed class ValidateSourceUseCase(PilotPorts ports)
             catch (Exception e) { kinds.Add(new KindReport(k, 0, 0, [RefreshBenchmarksUseCase.Short(e)])); }
         }
         var valid = m is not null && errors.Count == 0 && kinds.All(x => x.Errors.Count == 0 || x.Kind == SourceKinds.Metadata) && kinds.Any(x => x.Items > 0 || x.Kind == SourceKinds.Metadata);
+        if (!valid)
+            log.LogWarning("Source validation failed for {Host}: {Errors}", new Uri(req.Url).Host,
+                errors.Concat(kinds.SelectMany(x => x.Errors.Select(e => $"{x.Kind}: {e}"))).Take(5).ToArray());
         return Outcome<ValidationReport>.Ok(new ValidationReport(req.Url, valid, m, kinds, errors));
     }
 

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -24,8 +26,11 @@ internal sealed class LocalAiClient : IInferenceSystem
     CatalogResult? cached;
     DateTimeOffset cachedAt;
 
-    public LocalAiClient(InferenceOptions opt, ChainOptions chain, HttpMessageHandler? handler = null, Func<DateTimeOffset>? now = null)
+    readonly ILogger log;
+
+    public LocalAiClient(InferenceOptions opt, ChainOptions chain, HttpMessageHandler? handler = null, Func<DateTimeOffset>? now = null, ILogger? log = null)
     {
+        this.log = log ?? NullLogger.Instance;
         this.opt = opt;
         this.chain = chain;
         this.now = now ?? (() => DateTimeOffset.UtcNow);
@@ -55,7 +60,13 @@ internal sealed class LocalAiClient : IInferenceSystem
             string yaml => new StringContent(yaml, Encoding.UTF8, "text/yaml"),
             _ => new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/json"),
         };
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         using var res = await http.SendAsync(Req(m, path, content), cts.Token);
+        // the path without its query, the status and the duration; never the headers (the API key) or a body
+        log.LogDebug("LocalAI {Method} {Path}: HTTP {Status} in {Ms} ms", m.Method, path.Split('?')[0], (int)res.StatusCode,
+            (long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+        if (!res.IsSuccessStatusCode && !(allow404 && res.StatusCode == HttpStatusCode.NotFound))
+            log.LogWarning("LocalAI {Method} {Path} failed: HTTP {Status}", m.Method, path.Split('?')[0], (int)res.StatusCode);
         if (allow404 && res.StatusCode == HttpStatusCode.NotFound) return null;
         if (!res.IsSuccessStatusCode)
             throw new HttpRequestException($"LocalAI {m} {path.Split('?')[0]}: HTTP {(int)res.StatusCode}", null, res.StatusCode);

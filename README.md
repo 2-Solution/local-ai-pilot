@@ -30,6 +30,7 @@ It has an HTTP API (with Swagger UI) and no user interface of its own.
 - [Write your own source](#write-your-own-source)
 - [Works with LocalAI](#works-with-localai)
 - [Configuration](#configuration)
+- [Logging](#logging)
 - [Weighting](#weighting)
 - [Data sources and licenses](#data-sources-and-licenses)
 - [Used in the 2Solution AI Platform Center](#used-in-the-2solution-ai-platform-center)
@@ -372,6 +373,25 @@ The short `appsettings.json`:
 - Invalid settings are refused with their path (`Sources:my-lab: ... needs a Url`); after a reload the last valid
   configuration stays and the error shows in `GET /api/v1/sources`.
 
+## Logging
+
+Structured logs ([ADR 0010](docs/adr/0010-logging.md)) as compact JSON on the console, one event per line, each with
+`Application`, `Version`, `Environment` and - for requests - the `CorrelationId`. Send `X-Correlation-Id` with a
+request to follow it through the log (it is echoed in the response); background rounds carry a `RunId`. Keys, tokens,
+Authorization headers, request bodies and prompts are never logged.
+
+Levels and sinks come from the `Serilog` section, so environment variables are enough:
+
+```bash
+Serilog__MinimumLevel__Default=Debug                               # everything, including each LocalAI call
+Serilog__MinimumLevel__Override__TwoSolution.LocalAiPilot=Debug    # only LocalAiPilot's own categories
+# a rolling file next to the console
+Serilog__WriteTo__1__Name=File
+Serilog__WriteTo__1__Args__path=/data/logs/local-ai-pilot-.log
+Serilog__WriteTo__1__Args__rollingInterval=Day
+Serilog__WriteTo__1__Args__formatter="Serilog.Formatting.Compact.CompactJsonFormatter, Serilog.Formatting.Compact"
+```
+
 ## Weighting
 
 Every weight has a default in code and can be overridden in the `Weights` section (validated, reloaded without
@@ -545,7 +565,8 @@ how [llama.cpp](https://github.com/ggml-org/llama.cpp) and [vLLM](https://github
 (KV cache, sliding window, MoE expert offload).
 
 **Libraries** — ASP.NET Core and .NET 10, [Swashbuckle](https://github.com/domaindrivendev/Swashbuckle.AspNetCore)
-Swagger UI, [ArchUnitNET](https://github.com/TNG/ArchUnitNET), [xUnit v3](https://xunit.net),
+Swagger UI, [Serilog](https://serilog.net) (Serilog.AspNetCore),
+[Microsoft.Extensions.Http.Resilience](https://learn.microsoft.com/dotnet/core/resilience/http-resilience), [ArchUnitNET](https://github.com/TNG/ArchUnitNET), [xUnit v3](https://xunit.net),
 [Shouldly](https://github.com/shouldly/shouldly), [NSubstitute](https://nsubstitute.github.io).
 
 ## License

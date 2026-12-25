@@ -38,9 +38,17 @@ public sealed class PilotFactory : WebApplicationFactory<Startup>
             ["Sources:acme:Url"] = "https://sources.example.org/acme/",
             ["Sources:acme:ApiKey"] = SourceKey,
             ["Swagger:Enabled"] = "true",
+            ["Serilog:MinimumLevel:Default"] = "Verbose",
+            ["Serilog:MinimumLevel:Override:Microsoft.AspNetCore"] = "Verbose",
+            ["Serilog:MinimumLevel:Override:Microsoft.Extensions.Http"] = "Verbose",
+            ["Serilog:MinimumLevel:Override:System.Net.Http.HttpClient"] = "Verbose",
+            ["Serilog:MinimumLevel:Override:Polly"] = "Verbose",
         }.Concat(Settings)));
-        builder.ConfigureTestServices(s => s.AddSingleton(new OutboundHttp(Http)));
-        builder.ConfigureLogging(l => l.AddProvider(new ListLogger(Log)).SetMinimumLevel(LogLevel.Trace));
+        builder.ConfigureTestServices(s =>
+        {
+            s.AddSingleton(new OutboundHttp(Http));
+            s.AddSingleton<Serilog.Core.ILogEventSink>(new MemorySink(Log));     // Serilog's ReadFrom.Services picks it up
+        });
     }
 
     public HttpClient Authorized()
@@ -56,14 +64,17 @@ public sealed class PilotFactory : WebApplicationFactory<Startup>
         try { Directory.Delete(DataDir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
-    sealed class ListLogger(ConcurrentQueue<string> log) : ILoggerProvider, ILogger
+    /// <summary>Every log event as JSON (message, rendered message, all properties, exception): what a log store would
+    /// keep, so a secret anywhere in an event is found.</summary>
+    sealed class MemorySink(ConcurrentQueue<string> log) : Serilog.Core.ILogEventSink
     {
-        public ILogger CreateLogger(string categoryName) => this;
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            => log.Enqueue(formatter(state, exception) + " " + exception);
-        public void Dispose() { }
+        static readonly Serilog.Formatting.Compact.CompactJsonFormatter Json = new();
+        public void Emit(Serilog.Events.LogEvent e)
+        {
+            using var w = new StringWriter();
+            Json.Format(e, w);
+            log.Enqueue(w + " " + e.RenderMessage());
+        }
     }
 }
 
@@ -98,6 +109,46 @@ public sealed class ApiTests : IDisposable
         anon.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "wrong-key-wrong-key-wrong");
         (await anon.GetAsync(path, Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await app.Authorized().GetAsync(path, Ct)).StatusCode.ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task EveryRequestCarriesACorrelationId()
+    {
+        var c = app.CreateClient();
+        var res = await c.GetAsync("/health", Ct);
+        res.Headers.GetValues(Logging.CorrelationHeader).Single().Length.ShouldBe(32);    // generated
+        var req = new HttpRequestMessage(HttpMethod.Get, "/api/v1/sources");
+        req.Headers.Add(Logging.CorrelationHeader, "caller-abc-123");
+        res = await c.SendAsync(req, Ct);
+        res.Headers.GetValues(Logging.CorrelationHeader).Single().ShouldBe("caller-abc-123");
+        req = new HttpRequestMessage(HttpMethod.Get, "/health");
+        req.Headers.Add(Logging.CorrelationHeader, "bad id with spaces");
+        (await c.SendAsync(req, Ct)).Headers.GetValues(Logging.CorrelationHeader).Single().ShouldNotBe("bad id with spaces");
+        // the request log and the auth failure carry it, with the application, version and environment
+        app.Log.ShouldContain(l => l.Contains("caller-abc-123") && l.Contains("Unauthorized request"));
+        app.Log.ShouldContain(l => l.Contains("\"Application\":\"LocalAiPilot\"") && l.Contains("\"Environment\":\"Testing\"") && l.Contains("\"Version\""));
+    }
+
+    [Fact]
+    public async Task AWrongTokenIsNeverLogged()
+    {
+        const string sent = "attacker-token-should-never-appear-9876";
+        var anon = app.CreateClient();
+        anon.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", sent);
+        (await anon.GetAsync("/api/v1/proposal?usecases=programming", Ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        app.Log.ShouldContain(l => l.Contains("Unauthorized request") && l.Contains("wrong or malformed key"));
+        app.Log.ShouldAllBe(l => !l.Contains(sent) && !l.Contains("Authorization"));
+    }
+
+    [Fact]
+    public async Task TheStartupSummaryNamesNoKey()
+    {
+        await app.CreateClient().GetAsync("/health", Ct);
+        var start = app.Log.First(l => l.Contains("starting: inference"));
+        start.ShouldContain("http://localai.test:8080/");
+        start.ShouldContain("\"InferenceKeySet\":true");
+        start.ShouldNotContain(PilotFactory.LocalAiKey);
+        start.ShouldNotContain(PilotFactory.Key);
     }
 
     [Fact]

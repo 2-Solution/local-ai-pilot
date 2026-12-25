@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using TwoSolution.LocalAiPilot.Abstractions.Ports;
 
 namespace TwoSolution.LocalAiPilot.Infrastructure;
@@ -7,10 +8,10 @@ namespace TwoSolution.LocalAiPilot.Infrastructure;
 public static class Adapters
 {
     /// <summary>The inference system of the configured provider (first: LocalAI).</summary>
-    public static IInferenceSystem Inference(InferenceOptions opt, ChainOptions chain, HttpMessageHandler? handler = null)
+    public static IInferenceSystem Inference(InferenceOptions opt, ChainOptions chain, HttpMessageHandler? handler = null, ILogger? log = null)
         => opt.Provider switch
         {
-            InferenceOptions.LocalAi => new LocalAiClient(opt, chain, handler),
+            InferenceOptions.LocalAi => new LocalAiClient(opt, chain, handler, log: log),
             _ => throw new ArgumentException($"inference provider '{opt.Provider}' is not supported"),
         };
 

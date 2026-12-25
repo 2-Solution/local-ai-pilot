@@ -26,6 +26,7 @@ internal sealed class SwitchLoop(SwitchRoundUseCase round, StateUseCase state, S
         while (!ct.IsCancellationRequested)
         {
             var waits = false;
+            using var scope = log.BeginScope(new Dictionary<string, object> { ["RunId"] = Guid.NewGuid().ToString("N"), ["Loop"] = "switch" });
             try
             {
                 var o = await round.ExecuteAsync(ct);
@@ -34,7 +35,7 @@ internal sealed class SwitchLoop(SwitchRoundUseCase round, StateUseCase state, S
                 waits = p is not null && p.State != "failed";
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
-            catch (Exception e) { log.LogWarning("switch round failed: {Error}", e.Message); }
+            catch (Exception e) { log.LogWarning(e, "Switch round failed: {Error}", e.Message); }
             try { await wake.WaitAsync(waits ? WaitingEvery : IdleEvery, ct); } catch (OperationCanceledException) { break; }
         }
     }
@@ -50,6 +51,7 @@ internal sealed class RefreshLoop(RefreshBenchmarksUseCase refresh, CheckUseCase
         var lastCheck = DateTimeOffset.MinValue;
         while (!ct.IsCancellationRequested)
         {
+            using var scope = log.BeginScope(new Dictionary<string, object> { ["RunId"] = Guid.NewGuid().ToString("N"), ["Loop"] = "refresh" });
             try
             {
                 if (await refresh.RunIfDueAsync(ct) is { } o) log.LogInformation("benchmark snapshot refreshed: {Rows} rows", o.Value?.Rows);
@@ -61,7 +63,7 @@ internal sealed class RefreshLoop(RefreshBenchmarksUseCase refresh, CheckUseCase
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { break; }
-            catch (Exception e) { log.LogWarning("refresh failed: {Error}", e.Message); }
+            catch (Exception e) { log.LogWarning(e, "Refresh or daily check failed: {Error}", e.Message); }
             try { await Task.Delay(TimeSpan.FromHours(1), ct); } catch (OperationCanceledException) { break; }
         }
     }

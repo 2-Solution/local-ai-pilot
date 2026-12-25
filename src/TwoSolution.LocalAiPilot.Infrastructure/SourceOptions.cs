@@ -43,6 +43,9 @@ public sealed class SourcesOptions
     public long MaxBytes { get; set; } = 200_000_000;
     public TimeSpan DefaultRefresh { get; set; } = TimeSpan.FromDays(7);
 
+    /// <summary>The ids of the enabled sources (for the start-up log).</summary>
+    public IReadOnlyList<string> EnabledIds() => [.. Items.Where(x => x.Value.Enabled).Select(x => x.Key).Order(StringComparer.Ordinal)];
+
     static readonly Regex IdPattern = new("^[a-z0-9][a-z0-9_-]{0,47}$", RegexOptions.CultureInvariant);
 
     /// <summary>True when the URL may be fetched: https, or http to a listed internal host.</summary>

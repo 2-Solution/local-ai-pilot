@@ -1,3 +1,5 @@
+using Serilog;
+using ILogger = Microsoft.Extensions.Logging.ILogger;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -29,10 +31,12 @@ public sealed class Startup(IConfiguration configuration)
             o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
             o.SerializerOptions.DictionaryKeyPolicy = null;
         });
+        Outbound.Add(services, configuration);
         services.AddSingleton(sp =>
         {
             var inf = sp.GetRequiredService<IOptions<InferenceOptions>>().Value;
-            return Adapters.Inference(inf, sp.GetRequiredService<IOptions<ChainOptions>>().Value, sp.GetService<OutboundHttp>()?.Handler);
+            return Adapters.Inference(inf, sp.GetRequiredService<IOptions<ChainOptions>>().Value, Outbound.Handler(sp, Outbound.LocalAi),
+                                      sp.GetRequiredService<ILoggerFactory>().CreateLogger("TwoSolution.LocalAiPilot.Infrastructure.LocalAi"));
         });
         services.AddSingleton(sp =>
         {
@@ -40,14 +44,14 @@ public sealed class Startup(IConfiguration configuration)
             var sources = sp.GetRequiredService<Current<SourcesOptions>>();
             var data = sp.GetRequiredService<IOptionsMonitor<DataOptions>>();
             return Adapters.Sources(() => sources.Value, () => data.CurrentValue.Dir, sp.GetRequiredService<IInferenceSystem>(), inf,
-                                    sp.GetServices<ISourceConnectorFactory>(), sp.GetService<OutboundHttp>()?.Handler);
+                                    sp.GetServices<ISourceConnectorFactory>(), Outbound.Handler(sp, Outbound.Sources));
         });
         services.AddSingleton(sp =>
         {
             var host = sp.GetRequiredService<IOptions<HostActionsOptions>>().Value;
             var api = sp.GetRequiredService<IOptions<ApiOptions>>().Value;
             var weights = sp.GetRequiredService<Current<WeightsSettings>>();
-            return new PilotPorts(sp.GetRequiredService<IInferenceSystem>(), Adapters.HostActions(host, api.Key, sp.GetService<OutboundHttp>()?.Handler),
+            return new PilotPorts(sp.GetRequiredService<IInferenceSystem>(), Adapters.HostActions(host, api.Key, Outbound.Handler(sp, Outbound.HostActions)),
                                   Adapters.Store(sp.GetRequiredService<IOptions<DataOptions>>().Value), sp.GetRequiredService<ISourceRegistry>(),
                                   Adapters.Clock(), Adapters.Ids(), () => weights.Value);
         });
@@ -70,11 +74,18 @@ public sealed class Startup(IConfiguration configuration)
     {
         var key = app.ApplicationServices.GetRequiredService<IOptions<ApiOptions>>().Value.Key ?? "";
         var swagger = app.ApplicationServices.GetRequiredService<IOptions<SwaggerOptions>>().Value.Enabled;
+        var log = app.ApplicationServices.GetRequiredService<ILogger<Startup>>();
+        LogStartup(app.ApplicationServices, log, swagger, key.Length > 0);
+        app.Use((ctx, next) => Logging.CorrelationAsync(ctx, next));
+        app.UseSerilogRequestLogging(Logging.RequestLogging);
         app.Use(async (ctx, next) =>
         {
             var p = ctx.Request.Path;
             if ((p.StartsWithSegments("/api") || p.StartsWithSegments("/sources")) && !Authorized(ctx.Request.Headers.Authorization.ToString(), key))
             {
+                // the path and the client address only: never the header or the token that was sent
+                log.LogWarning("Unauthorized request to {Path} from {Remote} ({Reason})", p.Value, ctx.Connection.RemoteIpAddress?.ToString(),
+                    ctx.Request.Headers.Authorization.Count == 0 ? "no Authorization header" : "wrong or malformed key");
                 ctx.Response.StatusCode = 401;
                 ctx.Response.Headers.WWWAuthenticate = "Bearer";
                 await ctx.Response.WriteAsJsonAsync(new { error = "unauthorized", message = "Bearer key missing or wrong" });
@@ -100,6 +111,21 @@ public sealed class Startup(IConfiguration configuration)
             Endpoints.MapSources(e.MapGroup("/sources").WithGroupName(OpenApiSetup.ProtocolDoc));
             if (swagger) e.MapOpenApi("/openapi/{documentName}.json");
         });
+    }
+
+    /// <summary>The configuration summary at start: what is connected and enabled, never a key (only whether one is set).</summary>
+    static void LogStartup(IServiceProvider sp, ILogger log, bool swagger, bool keySet)
+    {
+        var inf = sp.GetRequiredService<IOptions<InferenceOptions>>().Value;
+        var host = sp.GetRequiredService<IOptions<HostActionsOptions>>().Value;
+        var data = sp.GetRequiredService<IOptions<DataOptions>>().Value;
+        var sources = sp.GetRequiredService<Current<SourcesOptions>>().Value;
+        log.LogInformation(
+            "LocalAiPilot {Version} starting: inference {Provider} at {InferenceUrl} (key set: {InferenceKeySet}), host actions {HostActions}, " +
+            "data {DataDir}, sources enabled {Sources}, Swagger {Swagger}, service key set: {ServiceKeySet}",
+            Version, inf.Provider, Outbound.SafeUrl(inf.BaseUrl), !string.IsNullOrEmpty(inf.ApiKey), Outbound.SafeUrl(host.BaseUrl), data.Dir,
+            sources.EnabledIds(), swagger, keySet);
+        if (!keySet) log.LogWarning("No service key (LOCAL_AI_PILOT_API_KEY / Api:Key) is set: every /api and /sources request is refused");
     }
 
     /// <summary>Constant-time comparison of the Bearer token with the key.</summary>

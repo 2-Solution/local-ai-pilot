@@ -59,6 +59,27 @@ public sealed class LayerRules
         => Types().That().Are(InfrastructureLayer).Should().NotDependOnAny(DomainLayer).AndShould().NotDependOnAny(ApplicationLayer)
                   .AndShould().NotDependOnAny(HostLayer).Check(Arch);
 
+    /// <summary>Logging (ADR 0010): the Domain stays pure (no logging at all); Application and Infrastructure log through
+    /// Microsoft.Extensions.Logging's ILogger only; Serilog is configured by the Host alone.</summary>
+    static readonly IObjectProvider<IType> LoggingFrameworks = Types(true).That().HaveFullNameMatching(@"^(Microsoft\.Extensions\.Logging|Serilog)\.")
+        .As("logging frameworks");
+    static readonly IObjectProvider<IType> Serilog = Types(true).That().HaveFullNameMatching(@"^Serilog\.").As("Serilog");
+
+    [Fact]
+    public void DomainDoesNotLog() => Types().That().Are(DomainLayer).Should().NotDependOnAny(LoggingFrameworks).Check(Arch);
+
+    [Fact]
+    public void OnlyTheHostKnowsSerilog()
+        => Types().That().Are(ApplicationLayer).Or().Are(InfrastructureLayer).Or().Are(AbstractionsLayer).Should().NotDependOnAny(Serilog).Check(Arch);
+
+    /// <summary>The logging selectors match something: the Host does use Serilog, so the inverse rule has violations.</summary>
+    [Fact]
+    public void TheLoggingRulesSelectRealTypes()
+    {
+        Types().That().Are(HostLayer).Should().NotDependOnAny(Serilog).HasNoViolations(Arch).ShouldBeFalse();
+        Types().That().Are(ApplicationLayer).Should().NotDependOnAny(LoggingFrameworks).HasNoViolations(Arch).ShouldBeFalse();
+    }
+
     [Fact]
     public void HostHasARealStartupWithConfigureServicesAndConfigure()
     {

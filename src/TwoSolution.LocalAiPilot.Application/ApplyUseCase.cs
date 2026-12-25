@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using System.Text.RegularExpressions;
 using TwoSolution.LocalAiPilot.Abstractions.Contracts;
 using TwoSolution.LocalAiPilot.Domain;
@@ -7,8 +9,10 @@ namespace TwoSolution.LocalAiPilot.Application;
 /// <summary>Apply and Revert: only queue the downloads; the models in use keep answering, the switch round switches once
 /// both new models are downloaded and loaded. Revert queues the previous setup the same way and rates the setup it
 /// leaves "not good" for these use cases. A new apply replaces a waiting one (its downloads are cancelled).</summary>
-public sealed class ApplyUseCase(PilotPorts ports)
+public sealed class ApplyUseCase(PilotPorts ports, ILogger<ApplyUseCase>? log = null)
 {
+    readonly ILogger log = log ?? NullLogger<ApplyUseCase>.Instance;
+
     static readonly Regex Name = new(@"^[A-Za-z0-9._-]{1,80}$", RegexOptions.CultureInvariant);
 
     public static Outcome<PendingData>? NotConnected(PilotPorts ports, bool reachable)
@@ -55,7 +59,11 @@ public sealed class ApplyUseCase(PilotPorts ports)
             foreach (var n in new[] { main, fb }.Where(n => n != "").Distinct())
                 if (!have.Contains(n) && await ports.Runtime.ApplyAsync(n, ct) is { } uuid) jobs[n] = uuid;
         }
-        catch (Exception e) { return Outcome<PendingData>.Fail(502, "download_failed", Cut(e.Message, 300)); }
+        catch (Exception e)
+        {
+            log.LogWarning("Download for the switch to {Main} / {Fallback} failed: {Error}", main, fb, Cut(e.Message, 300));
+            return Outcome<PendingData>.Fail(502, "download_failed", Cut(e.Message, 300));
+        }
         var mem = SwitchMemory(i, gal, main, fb, i.Active?.Main, l.Configs);
         var now = Loader.Now(ports.Clock);
         var who = string.IsNullOrWhiteSpace(req.Who) ? "api" : req.Who!;
@@ -72,6 +80,8 @@ public sealed class ApplyUseCase(PilotPorts ports)
             return (s with { Pending = p, Ratings = ratings }, p);
         }, ct);
         foreach (var u in replaced) await TryCancel(u, ct);
+        log.LogInformation("Switch queued ({Kind}) by {Who}: main {Main}, fallback {Fallback}, downloads {Downloads}, replaced {Replaced}",
+            revert ? "revert" : "apply", who, main, fb, jobs.Count, replaced.Count);
         return Outcome<PendingData>.Ok(Mapping.ToData(pending), 202);
     }
 

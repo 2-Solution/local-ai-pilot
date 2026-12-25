@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using TwoSolution.LocalAiPilot.Abstractions.Contracts;
 using TwoSolution.LocalAiPilot.Domain;
 
@@ -5,8 +7,10 @@ namespace TwoSolution.LocalAiPilot.Application;
 
 /// <summary>The proposal for the selected use cases: main + fallback with their signals, the comparison with what runs,
 /// the machine, the state, the catalog and the snapshot.</summary>
-public sealed class ProposeUseCase(PilotPorts ports)
+public sealed class ProposeUseCase(PilotPorts ports, ILogger<ProposeUseCase>? log = null)
 {
+    readonly ILogger log = log ?? NullLogger<ProposeUseCase>.Instance;
+
     internal sealed record Result(ProposalData Data, Plan Plan, Loaded Loaded);
 
     internal async Task<Result> ComputeAsync(CancellationToken ct)
@@ -35,7 +39,12 @@ public sealed class ProposeUseCase(PilotPorts ports)
     }
 
     public async Task<Outcome<ProposalData>> ExecuteAsync(CancellationToken ct = default)
-        => Outcome<ProposalData>.Ok((await ComputeAsync(ct)).Data);
+    {
+        var r = await ComputeAsync(ct);
+        log.LogInformation("Proposal {ProposalId} for {UseCases}: main {Main}, fallback {Fallback}, optimal {Optimal}",
+            r.Data.ProposalId, r.Data.Usecases, r.Plan.Main?.Name, r.Plan.Fallback?.Name, r.Data.Compare.Optimal);
+        return Outcome<ProposalData>.Ok(r.Data);
+    }
 }
 
 /// <summary>The use-case catalog.</summary>
