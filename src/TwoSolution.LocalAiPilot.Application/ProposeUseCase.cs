@@ -37,6 +37,7 @@ public sealed class ProposeUseCase(PilotPorts ports, ILogger<ProposeUseCase>? lo
             {
                 CloseCall = plan.CloseCall,
                 Variants = [.. plan.Variants.Select(Mapping.ToData)],
+                Filtered = [.. plan.Filtered.Select(Mapping.ToData)],
             },
             new CompareData(Mapping.ToData(cmp.Main), Mapping.ToData(cmp.Fallback), cmp.Optimal),
             Mapping.ToData(l.State), l.Catalog, Loader.Summary(l.Snapshot, l.Book))

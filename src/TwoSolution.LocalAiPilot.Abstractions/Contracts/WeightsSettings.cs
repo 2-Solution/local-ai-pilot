@@ -117,18 +117,21 @@ public sealed class RankingSettings
     public int? MinContextTokens { get; set; }
     /// <summary>A tight model may load with a q8_0 KV cache (half of f16) before a weaker model is chosen (default true).</summary>
     public bool? KvCacheQ8 { get; set; }
-    /// <summary>Other main candidates within this many points of the recommendation make a close call (default 5).</summary>
+    /// <summary>Other main candidates within this many points of the recommendation make a close call (default 3).</summary>
     public double? CloseCallMargin { get; set; }
     /// <summary>The most choices a close call offers, the recommendation included (default 3; 1 switches variants off).</summary>
     public int? MaxVariants { get; set; }
-    /// <summary>A clear trade-off: this much faster or slower (default 1.5x), this many quality points (default 3),
-    /// this much smaller or larger (default 1.5x).</summary>
+    /// <summary>A material trade-off: this much faster (default 1.5x), this many quality points (default 10); a size
+    /// difference of this ratio is described (default 1.5x).</summary>
     public double? CloseCallSpeedRatio { get; set; }
     public double? CloseCallQualityGap { get; set; }
     public double? CloseCallSizeRatio { get; set; }
     /// <summary>Points a main model loses when part of it sits in RAM: at about equal quality the model fully on the
-    /// GPU wins (default 3).</summary>
+    /// GPU wins (default 0: a spill is allowed only when no model fully on the GPU is within SwitchMargin).</summary>
     public double? RamSpillPenalty { get; set; }
     /// <summary>Above this speed of the recommendation, a faster variant is no material gain (default 20 tok/s).</summary>
     public double? CloseCallComfortTokPerSec { get; set; }
+    /// <summary>A candidate that uses RAM must reach this percentage of the decode speed of the best candidate that needs
+    /// less or no RAM, else it is filtered (`slower_than_less_ram_alternative`; default 50, 0 = off).</summary>
+    public double? MinSpeedVsLessRamPercent { get; set; }
 }

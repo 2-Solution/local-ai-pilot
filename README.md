@@ -493,7 +493,9 @@ restart, shown by `GET /api/v1/settings/weights`, every default listed in
   ([ADR 0016](docs/adr/0016-memory-rules-and-variants.md)): `MainMayUseRam` true, `RamSpillPenalty` 0,
   `FallbackMayUnloadMain` true, `FallbackUnloadPenalty` 5, `KvCacheQ8` true, `MinContextTokens` 8192 (fine-tune discount: `Signals:DerivativeDiscount` 0.15);
   close calls: `CloseCallMargin` 3, `MaxVariants` 3, `CloseCallSpeedRatio` 1.5, `CloseCallComfortTokPerSec` 20,
-  `CloseCallQualityGap` 10, `CloseCallSizeRatio` 1.5.
+  `CloseCallQualityGap` 10, `CloseCallSizeRatio` 1.5; `MinSpeedVsLessRamPercent` 50 (a candidate using RAM must reach
+  this share of the speed of the best candidate needing less RAM, else it is dropped as
+  `slower_than_less_ram_alternative` and listed in `plan.filtered`; per request `min_speed_vs_less_ram_percent`).
 - `Anchors` (eci, lmarena_overall, aa_intelligence_index) and `FrozenCaps` (lmarena 82, bfcl 78).
 - `Consensus` — the cross-source consensus check ([ADR 0012](docs/adr/0012-consensus-check.md)). A value counts as an
   error of its source only when it is **fundamentally wrong, not merely different**: at least `MinSources` (3) other

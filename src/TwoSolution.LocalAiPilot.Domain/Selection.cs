@@ -46,6 +46,8 @@ public sealed record Plan(Candidate? Main, Candidate? Fallback, IReadOnlyList<st
     /// <summary>The choices of a close call for the main model (ADR 0016); empty when the decision is clear.</summary>
     public IReadOnlyList<Variant> Variants { get; init; } = [];
     public bool CloseCall => Variants.Count > 1;
+    /// <summary>Candidates a filter dropped with its coded reason (`slower_than_less_ram_alternative`, ADR 0016).</summary>
+    public IReadOnlyList<Coded> Filtered { get; init; } = [];
     /// <summary>The machine the plan was made for: the resource limits and the placement applied (ADR 0016).</summary>
     public MachineTier? Effective { get; init; }
 }
@@ -139,7 +141,7 @@ public static class Selection
     public static IReadOnlyList<Candidate> Rank(IReadOnlyList<string> cats, IReadOnlyList<GalleryModel> gallery, MachineTier t,
         ScoringContext? ctx = null, IReadOnlyList<string>? exclude = null, IReadOnlyList<string>? onDisk = null, string? active = null,
         IReadOnlyDictionary<string, ModelConfig>? configs = null, IReadOnlyList<string>? trusted = null, IReadOnlyList<string>? avoid = null,
-        PlacementMode placement = PlacementMode.Auto)
+        PlacementMode placement = PlacementMode.Auto, List<Coded>? dropped = null)
     {
         ctx ??= ScoringContext.Heuristic(cats);
         if (placement == PlacementMode.Gpu && t.Gpus == 0) return [];      // fully on the GPU: a machine without one has no candidate
@@ -201,6 +203,7 @@ public static class Selection
                 Placement = pl, LoadContext = fit.Context, KvCache = fit.KvCache, LoadReduced = fit.Reduced,
             });
         }
+        outp = SpeedFloor(outp, t, ctx.W.Ranking.MinSpeedVsLessRamPercent, active, dropped, "main");
         // a RAM spill must buy a clear quality gain (ADR 0016): a spilling model stays only when no model fully on the GPU
         // (or in RAM on a CPU machine) is within the switch margin of it
         var mainStays = outp.Where(x => x.Placement is not { RamGb: > 0 } || t.Gpus == 0).ToList();
@@ -222,7 +225,7 @@ public static class Selection
     public static (Candidate? Chosen, bool EstimateOnlyKept) FallbackOf(IReadOnlyList<string> cats, IReadOnlyList<GalleryModel> installed, MachineTier t, string? main,
         ScoringContext? ctx = null, IReadOnlyList<string>? exclude = null, IReadOnlyList<GalleryModel>? gallery = null, double mainGb = 0,
         double mainParams = 0, string? active = null, double mainRamGb = 0, IReadOnlyList<string>? avoid = null, double? margin = null,
-        IReadOnlyList<string>? cloudModels = null, Candidate? mainCandidate = null)
+        IReadOnlyList<string>? cloudModels = null, Candidate? mainCandidate = null, List<Coded>? dropped = null)
     {
         ctx ??= ScoringContext.Heuristic(cats);
         exclude ??= []; avoid ??= []; cloudModels ??= [];
@@ -292,11 +295,31 @@ public static class Selection
                 || (!mainCandidate.Score.EstimateOnly && !cand.Score.EstimateOnly && cand.Strength <= mainCandidate.Strength))) continue;
             cands.Add(cand);
         }
+        cands = SpeedFloor(cands, t, rk.MinSpeedVsLessRamPercent, active, dropped, "fallback");
         var sorted = Pareto(cands).OrderByDescending(x => x.Strength).ThenBy(x => x.ActiveB).ThenByDescending(x => x.Installed)
                                   .ThenBy(x => x.Name, StringComparer.Ordinal).ToList();
         var @base = sorted.FirstOrDefault(c => ModelReading.SameModel(c.Name, active)) ?? sorted.FirstOrDefault(c => c.Installed);
         var (chosen, _, estimateOnly) = KeepOrSwitch(sorted, @base, margin ?? ctx.W.Ranking.SwitchMargin, ctx.BenchmarkMode);
         return (chosen, estimateOnly);
+    }
+
+    /// <summary>The relative speed floor (ADR 0016): on a machine with a GPU a candidate that puts part of itself in RAM must
+    /// reach `percent` of the decode speed of the best candidate (by strength) that needs less or no RAM; the running model
+    /// stays judged. Dropped ones are reported with both speeds.</summary>
+    public static List<Candidate> SpeedFloor(List<Candidate> cs, MachineTier t, double percent, string? active = null, List<Coded>? dropped = null, string role = "main")
+    {
+        if (t.Gpus == 0 || percent <= 0) return cs;
+        var keep = new List<Candidate>();
+        foreach (var x in cs)
+        {
+            var ram = x.Placement?.RamGb ?? 0;
+            var y = ram <= 0 || x.TokS is null || ModelReading.SameModel(x.Name, active) ? null
+                : cs.Where(o => (o.Placement?.RamGb ?? 0) < ram && o.TokS is not null).OrderByDescending(o => o.Strength).FirstOrDefault();
+            if (y is null || x.TokS >= y.TokS!.Value * percent / 100) { keep.Add(x); continue; }
+            dropped?.Add(Coded.Of("slower_than_less_ram_alternative", ("model", x.Name), ("role", role), ("tok_s", x.TokS), ("alternative", y.Name),
+                                  ("alternative_tok_s", y.TokS), ("percent", R1(100 * x.TokS!.Value / y.TokS!.Value)), ("min_percent", percent)));
+        }
+        return keep;
     }
 
     public static string? ParallelNote(RuntimeSettings? s) => s is not null && (s.SingleBackend || s.MaxActiveBackends == 1) ? "no_parallel" : null;
@@ -347,7 +370,8 @@ public static class Selection
         var am = active.Main;
         // without a catalog the installed models are the catalog (unknown is not unfit)
         var catalog = i.Gallery.Count > 0 ? i.Gallery : i.Installed;
-        var cands = Rank(cats, catalog, t, ctx, i.Exclude, onDisk, am, i.Configs, am is null ? [] : [am], v["main"].Bad, i.Placement);
+        var dropped = new List<Coded>();
+        var cands = Rank(cats, catalog, t, ctx, i.Exclude, onDisk, am, i.Configs, am is null ? [] : [am], v["main"].Bad, i.Placement, dropped);
         var fits = cands.Where(c => c.ShowsUseCase || cats.Count == 0 || !c.Score.EstimateOnly).ToList();
         var @base = fits.FirstOrDefault(c => ModelReading.SameModel(c.Name, am)) ?? fits.FirstOrDefault(c => c.Installed);
         var (main, kept, estOnly) = KeepOrSwitch(cands, @base, rk.SwitchMargin + (@base is not null && v["main"].IsGood(@base.Name) ? rk.GoodMargin : 0), ctx.BenchmarkMode);
@@ -366,7 +390,7 @@ public static class Selection
         var mainRam = main?.Placement?.RamGb ?? 0;
         var (fb, fbEstOnly) = FallbackOf(cats, i.Installed, t, main?.Name, ctx, i.Exclude, i.Gallery, mainGpu, main?.ParamsB ?? 0,
                                          active.Fallback, mainRam, v["fallback"].Bad,
-                                         rk.SwitchMargin + (v["fallback"].IsGood(active.Fallback) ? rk.GoodMargin : 0), cloudModels, main);
+                                         rk.SwitchMargin + (v["fallback"].IsGood(active.Fallback) ? rk.GoodMargin : 0), cloudModels, main, dropped);
         if (fbEstOnly && !notes.Contains("estimate_only_kept")) notes.Add("estimate_only_kept");
         if (main is not null && fb is null) notes.Add("no_fallback");
         if (main is not null && !main.Installed) notes.Add("download_needed");
@@ -385,7 +409,7 @@ public static class Selection
         if (runningFb is not null && !ModelReading.SameModel(runningFb.Name, active.Fallback)) runningFb = null;
         return new Plan(main, fb, notes, rk.FallbackMayUnloadMain ? Memory.FallbackBudget(t) : Memory.FallbackBudget(t, mainGpu, mainRam), runningMain, runningFb,
                         MemoryGraphic.Rows(t, main?.Placement, fb?.Placement), ctx.BenchmarkMode)
-        { Effective = t, Variants = [.. variants.Select(v => v.Recommended && main is not null ? v with { Candidate = main } : v)] };
+        { Effective = t, Filtered = dropped, Variants = [.. variants.Select(v => v.Recommended && main is not null ? v with { Candidate = main } : v)] };
     }
 
     /// <summary>True when a resource limit takes something away from what the machine has.</summary>

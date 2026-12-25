@@ -197,6 +197,8 @@ internal static class Loader
             ? await Try(() => ports.Host.RunStatsAsync(ct)) ?? new Dictionary<string, RunStatsData>() : new Dictionary<string, RunStatsData>();
         var snapshot = Current(await ports.Store.LoadSnapshotAsync(ct), ports.Sources);
         var weights = ports.Weights;
+        if (limits.MinSpeedVsLessRamPercent is { } floor)
+            weights = Weights.Merge(weights, ranking: weights.Ranking with { MinSpeedVsLessRamPercent = floor });
         var book = Book(snapshot, weights);
         var state = await StateGate.ReadAsync(ports.Store, ct);
         // the GPUs the models may use (Resources:Gpus, by index); none listed: all

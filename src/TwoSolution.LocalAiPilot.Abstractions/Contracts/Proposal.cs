@@ -31,6 +31,8 @@ public sealed record PlanData(CandidateData? Main, CandidateData? Fallback, IRea
     public bool CloseCall { get; init; }
     /// <summary>A close call's choices for the main model (empty when the decision is clear), the recommendation marked.</summary>
     public IReadOnlyList<VariantData> Variants { get; init; } = [];
+    /// <summary>Candidates a filter dropped, each with its code and numbers (e.g. slower_than_less_ram_alternative).</summary>
+    public IReadOnlyList<IReadOnlyDictionary<string, object?>> Filtered { get; init; } = [];
 }
 
 /// <summary>One choice of a close call: label (fastest, balanced, most_accurate, smallest), the recommendation flag, the

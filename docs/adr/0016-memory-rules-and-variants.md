@@ -97,3 +97,13 @@ detection (aipc reads `dmidecode -t memory` when allowed, else /sys or lscpu) an
 `ram_mts`, `ram_channels`, `cpu_max_ram_bw_gbs`); the response carries `ram_bandwidth: { value, source }` with
 source `measured | computed | assumed`. The 18 recorded llama.cpp measurements and the whichllm GPU breadth check run
 with unknown RAM data and are therefore unchanged (median ×1.13, worst ×1.44; 241 GPUs, median ×1.17).
+
+## Relative speed floor (operator, 25.12.2026)
+
+`Weights:Ranking:MinSpeedVsLessRamPercent` (default 50, 0 = off; per request `min_speed_vs_less_ram_percent`): on a
+machine with a GPU, a candidate that puts part of itself in RAM must reach this percentage of the decode speed of the
+best candidate (by strength) that needs less or no RAM - within the allowed resources and the placement filter, since
+both shape the candidate list first. It applies to the main candidates (and so to the variants) and to the fallback;
+the running model stays judged. A dropped candidate is listed in `plan.filtered` as
+`slower_than_less_ram_alternative` with its tok/s, the alternative and its tok/s, and the percentage. A machine
+without GPU (or placement `ram`) has nothing "with less RAM" to compare against: the floor does not apply there.
