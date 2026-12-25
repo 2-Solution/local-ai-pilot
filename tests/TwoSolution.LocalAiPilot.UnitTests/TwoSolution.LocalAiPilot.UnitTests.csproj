@@ -15,6 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <Using Include="Xunit" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../src/TwoSolution.LocalAiPilot.Host/TwoSolution.LocalAiPilot.Host.csproj" />
   </ItemGroup>
   <ItemGroup>

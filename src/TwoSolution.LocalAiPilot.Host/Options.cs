@@ -58,6 +58,15 @@ internal static class OptionsSetup
         services.AddSingleton<IValidateOptions<T>>(sp => new OptionsValidator<T>(validate(sp)));
     }
 
+    /// <summary>The Sources dictionary (keyed by id) and the SourceSettings limits.</summary>
+    public static SourcesOptions BindSources(IConfiguration config, SourcesOptions? o = null)
+    {
+        o ??= new SourcesOptions();
+        config.GetSection("SourceSettings").Bind(o);
+        config.GetSection("Sources").Bind(o.Items);
+        return o;
+    }
+
     public static void AddAll(IServiceCollection services, IConfiguration config)
     {
         Add<InferenceOptions>(services, config, "Inference", _ => o => o.Validate());
@@ -69,7 +78,7 @@ internal static class OptionsSetup
         services.PostConfigure<ApiOptions>(o => o.Key = string.IsNullOrWhiteSpace(o.Key) ? config["LOCAL_AI_PILOT_API_KEY"] : o.Key);
         // Sources: a dictionary keyed by id (section Sources) plus the limits (section SourceSettings)
         services.AddOptions<SourcesOptions>()
-            .Configure(o => { config.GetSection("SourceSettings").Bind(o); config.GetSection("Sources").Bind(o.Items); })
+            .Configure(o => BindSources(config, o))
             .ValidateOnStart();
         services.AddSingleton<IOptionsChangeTokenSource<SourcesOptions>>(new ConfigurationChangeTokenSource<SourcesOptions>(config));
         services.AddSingleton<IValidateOptions<SourcesOptions>>(sp => new OptionsValidator<SourcesOptions>(

@@ -8,17 +8,17 @@ namespace TwoSolution.LocalAiPilot.Abstractions.Protocol;
 // result-level "sourceUrl").
 
 public sealed record EeeSourceMetadata(
-    [property: JsonPropertyName("source_name")] string? SourceName,
+    [property: JsonPropertyName("source_name"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceName,
     [property: JsonPropertyName("source_type")] string SourceType,
     [property: JsonPropertyName("source_organization_name")] string SourceOrganizationName,
     [property: JsonPropertyName("evaluator_relationship")] string EvaluatorRelationship,
     [property: JsonPropertyName("source_organization_url"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceOrganizationUrl = null,
-    [property: JsonPropertyName("additional_details")] IReadOnlyDictionary<string, string>? AdditionalDetails = null);
+    [property: JsonPropertyName("additional_details"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? AdditionalDetails = null);
 
 public sealed record EeeModelInfo(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("id")] string Id,
-    [property: JsonPropertyName("additional_details")] IReadOnlyDictionary<string, string> AdditionalDetails,
+    [property: JsonPropertyName("additional_details"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string> AdditionalDetails,
     [property: JsonPropertyName("developer"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Developer = null);
 
 public sealed record EeeLibrary(
@@ -61,7 +61,7 @@ public sealed class BoundConverter : JsonConverter<double?>
 
 public sealed record EeeScoreDetails(
     [property: JsonPropertyName("score")] double Score,
-    [property: JsonPropertyName("details")] IReadOnlyDictionary<string, string>? Details = null);
+    [property: JsonPropertyName("details"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyDictionary<string, string>? Details = null);
 
 public sealed record EeeResult(
     [property: JsonPropertyName("evaluation_name")] string EvaluationName,
