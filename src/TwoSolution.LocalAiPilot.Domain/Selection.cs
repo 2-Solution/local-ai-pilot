@@ -37,7 +37,10 @@ public sealed record PlanInput(
     IReadOnlyList<string>? Exclude = null, IReadOnlyList<string>? OnDisk = null, ActiveSetup? Active = null,
     IReadOnlyDictionary<string, ModelConfig>? Configs = null, RuntimeSettings? Settings = null, IReadOnlyList<Rating>? Ratings = null,
     BenchmarkBook? Book = null, IReadOnlyDictionary<string, RunStats>? RunStats = null, string? Today = null,
-    IReadOnlyDictionary<string, string>? ToolProbes = null);
+    IReadOnlyDictionary<string, string>? ToolProbes = null, Weights? Weights = null)
+{
+    public Weights W => Weights ?? Domain.Weights.Default;
+}
 
 /// <summary>The selection rules (ADR 0002 steps 2-4 and 9): hard filters (positively unfit, too small a context, does
 /// not fit the memory, below 5 tok/s, rated "not good" for these use cases), the score ranks, a Pareto filter drops
@@ -132,7 +135,7 @@ public static class Selection
             double? activeB = act ?? (moe || p == 0 ? null : p);
             var pl = Memory.Place(size, t);
             var (tokS, conf) = Speed(m, name, activeB, pl, t, moe, ctx);
-            if (tokS is { } ts && ts < MinTokS && name != active) continue; // too slow to answer (the running one stays judged)
+            if (tokS is { } ts && ts < ctx.W.Ranking.MinTokPerSec && name != active) continue; // too slow to answer (the running one stays judged)
             seen.Add(name);
             var (fam, ver) = ModelReading.Generation(gname);
             var (card, note) = ModelReading.QualityScore(m);
@@ -144,7 +147,7 @@ public static class Selection
                 Coded.Of("not_unfit"),
                 Coded.Of("not_rated_bad"),
             };
-            if (tokS is not null) filters.Add(Coded.Of("speed", ("tok_s", tokS), ("min", MinTokS)));
+            if (tokS is not null) filters.Add(Coded.Of("speed", ("tok_s", tokS), ("min", ctx.W.Ranking.MinTokPerSec)));
             outp.Add(new Candidate(name, gname, p, size, ModelReading.Sorted(has), share, m.Installed || variants.Count > 0, assumed,
                                    tier, card, note, fam, ver, score, filters)
             {
@@ -166,7 +169,7 @@ public static class Selection
     /// stays without a clear gain.</summary>
     public static (Candidate? Chosen, bool EstimateOnlyKept) FallbackOf(IReadOnlyList<string> cats, IReadOnlyList<GalleryModel> installed, MachineTier t, string? main,
         ScoringContext? ctx = null, IReadOnlyList<string>? exclude = null, IReadOnlyList<GalleryModel>? gallery = null, double mainGb = 0,
-        double mainParams = 0, string? active = null, double mainRamGb = 0, IReadOnlyList<string>? avoid = null, double margin = SwitchMargin,
+        double mainParams = 0, string? active = null, double mainRamGb = 0, IReadOnlyList<string>? avoid = null, double? margin = null,
         IReadOnlyList<string>? cloudModels = null, Candidate? mainCandidate = null)
     {
         ctx ??= ScoringContext.Heuristic(cats);
@@ -204,16 +207,16 @@ public static class Selection
             if (need is null || need == 0 || need > budget) continue;
             var pl = Memory.Place(need, t, mainGb);
             var (speed, conf) = Speed(m, name, activeB, pl, t, moe, ctx);
-            if (speed is null || speed < MinTokS) continue;
+            if (speed is null || speed < ctx.W.Ranking.MinTokPerSec) continue;
             var share = trusted ? 1.0 : FitShare(has, cats);
             var tier = ModelReading.QualityTier(m);
-            var penalty = (noTools ? UnknownToolsPenalty : 0) + (toolCases && probe == ToolProbe.Flaky ? ToolProbe.FlakyPenalty : 0);
+            var penalty = (noTools ? ctx.W.Signals.UnknownToolsPenalty : 0) + (toolCases && probe == ToolProbe.Flaky ? ctx.W.Signals.FlakyToolPenalty : 0);
             var score = Scoring.Score(name, m, Scoring.Estimate(share, tier, p.Value, q), ctx, penalty, speed, p);
             var (fam, ver) = ModelReading.Generation(name);
             var filters = new List<Coded>
             {
                 Coded.Of("memory", ("need_gb", need), ("budget_gb", budget)),
-                Coded.Of("speed", ("tok_s", speed), ("min", MinTokS)),
+                Coded.Of("speed", ("tok_s", speed), ("min", ctx.W.Ranking.MinTokPerSec)),
                 Coded.Of("not_unfit"),
                 Coded.Of("not_rated_bad"),
             };
@@ -230,7 +233,7 @@ public static class Selection
         var sorted = Pareto(cands).OrderByDescending(x => x.Strength).ThenBy(x => x.ActiveB).ThenByDescending(x => x.Installed)
                                   .ThenBy(x => x.Name, StringComparer.Ordinal).ToList();
         var @base = sorted.FirstOrDefault(c => ModelReading.SameModel(c.Name, active)) ?? sorted.FirstOrDefault(c => c.Installed);
-        var (chosen, _, estimateOnly) = KeepOrSwitch(sorted, @base, margin, ctx.BenchmarkMode);
+        var (chosen, _, estimateOnly) = KeepOrSwitch(sorted, @base, margin ?? ctx.W.Ranking.SwitchMargin, ctx.BenchmarkMode);
         return (chosen, estimateOnly);
     }
 
@@ -270,8 +273,9 @@ public static class Selection
         var t = i.Tier;
         var notes = new List<string>();
         var active = i.Active ?? new ActiveSetup(null, null);
-        var v = Ratings.For(i.Ratings, cats);
-        var ctx = new ScoringContext(cats, i.Book, i.RunStats, i.Today, FamilyVersions(i.Gallery.Concat(i.Installed)), SpeedRatio(i), i.ToolProbes);
+        var v = Ratings.For(i.W.Signals.RatingVeto ? i.Ratings : (i.Ratings ?? []).Where(r => r.Verdict != "bad").ToList(), cats);
+        var rk = i.W.Ranking;
+        var ctx = new ScoringContext(cats, i.Book, i.RunStats, i.Today, FamilyVersions(i.Gallery.Concat(i.Installed)), SpeedRatio(i), i.ToolProbes, i.W);
         var onDisk = i.OnDisk is { Count: > 0 } ? i.OnDisk : [.. i.Installed.Select(m => m.Name).Where(n => !string.IsNullOrEmpty(n))];
         var am = active.Main;
         // without a catalog the installed models are the catalog (unknown is not unfit)
@@ -279,7 +283,7 @@ public static class Selection
         var cands = Rank(cats, catalog, t, ctx, i.Exclude, onDisk, am, i.Configs, am is null ? [] : [am], v["main"].Bad);
         var fits = cands.Where(c => c.Fit > 0 || cats.Count == 0 || !c.Score.EstimateOnly).ToList();
         var @base = fits.FirstOrDefault(c => ModelReading.SameModel(c.Name, am)) ?? fits.FirstOrDefault(c => c.Installed);
-        var (main, kept, estOnly) = KeepOrSwitch(cands, @base, SwitchMargin + (@base is not null && v["main"].IsGood(@base.Name) ? GoodMargin : 0), ctx.BenchmarkMode);
+        var (main, kept, estOnly) = KeepOrSwitch(cands, @base, rk.SwitchMargin + (@base is not null && v["main"].IsGood(@base.Name) ? rk.GoodMargin : 0), ctx.BenchmarkMode);
         if (kept && @base is not null && ModelReading.SameModel(@base.Name, am)) notes.Add("keep_active");
         if (estOnly) notes.Add("estimate_only_kept");
         if (i.Gallery.Count == 0) notes.Add("gallery_unavailable");
@@ -290,7 +294,7 @@ public static class Selection
         var mainRam = main?.Placement?.RamGb ?? 0;
         var (fb, fbEstOnly) = FallbackOf(cats, i.Installed, t, main?.Name, ctx, i.Exclude, i.Gallery, mainGpu, main?.ParamsB ?? 0,
                                          active.Fallback, mainRam, v["fallback"].Bad,
-                                         SwitchMargin + (v["fallback"].IsGood(active.Fallback) ? GoodMargin : 0), cloudModels, main);
+                                         rk.SwitchMargin + (v["fallback"].IsGood(active.Fallback) ? rk.GoodMargin : 0), cloudModels, main);
         if (fbEstOnly && !notes.Contains("estimate_only_kept")) notes.Add("estimate_only_kept");
         if (main is not null && fb is null) notes.Add("no_fallback");
         if (main is not null && !main.Installed) notes.Add("download_needed");

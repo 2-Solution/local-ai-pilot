@@ -225,7 +225,7 @@ public static class Memory
     }
 
     /// <summary>The soft speed term below 8 tok/s: quality x sqrt(tps / 8).</summary>
-    public static double SpeedFactor(double? tokS) => tokS is { } s && s < SoftTokS ? Math.Sqrt(Math.Max(0, s) / SoftTokS) : 1.0;
+    public static double SpeedFactor(double? tokS, double soft = SoftTokS) => tokS is { } s && s < soft && soft > 0 ? Math.Sqrt(Math.Max(0, s) / soft) : 1.0;
 
     /// <summary>True when the new main model plus the fallback's GPU part do not fit next to the old main model: the
     /// switch unloads the old one first (operator decision 25.12.2026).</summary>

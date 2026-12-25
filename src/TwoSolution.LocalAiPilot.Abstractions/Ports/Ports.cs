@@ -9,12 +9,6 @@ public sealed record CatalogEntry(string Name, string Description, IReadOnlyList
 
 public sealed record CatalogResult(string Source, bool Enabled, bool Connected, string? Error, IReadOnlyList<CatalogEntry> Entries, string? Refreshed);
 
-/// <summary>The catalog of installable models; the LocalAI gallery is the first adapter, others can follow.</summary>
-public interface ICatalogSource
-{
-    Task<CatalogResult> ReadAsync(CancellationToken ct = default);
-}
-
 public sealed record ModelConfigData(string Backend = "", double? GpuMemoryUtilization = null, int? ContextSize = null,
                                      IReadOnlyList<string>? FailoverTargets = null, double? KvBytes = null);
 
@@ -22,9 +16,12 @@ public sealed record RuntimeSettingsData(bool SingleBackend, int? MaxActiveBacke
 
 public sealed record JobData(double? Progress, bool Done, string? Error, double? CurrentBytes = null, double? TotalBytes = null);
 
-/// <summary>The model runtime (LocalAI): installed models, configs, downloads, loading, the routed chain, probes.</summary>
-public interface IModelRuntime
+/// <summary>The inference system (first provider: LocalAI): installed models, configs, downloads, loading, the routed
+/// chain, probes, and its model gallery (served as the built-in catalog source "localai-gallery").</summary>
+public interface IInferenceSystem
 {
+    string Provider { get; }
+    Task<CatalogResult> GalleryAsync(CancellationToken ct = default);
     bool Enabled { get; }
     bool ChainConfigured { get; }
     IReadOnlyList<string> CloudModels { get; }
@@ -67,35 +64,23 @@ public interface IHostActions
 /// <summary>A benchmark source as a snapshot keeps it: identity, link, license and attribution, the date of its data,
 /// frozen/cap, its origin and weight, and its benchmark definitions (the profiles are built from them).</summary>
 public sealed record SourceInfo(string Id, string Name, string Url, string License, string AsOf, bool Frozen = false, double? Cap = null,
-                                string Origin = "independent", double? Weight = null, string? Attribution = null,
-                                IReadOnlyList<BenchmarkDefinition>? Benchmarks = null, string Type = "", string Category = SourceCategories.Benchmarks);
+                                string Origin = "independent", double? Weight = null, string? Attribution = null, string Kind = "benchmark");
 
 public sealed record BenchmarkRowData(string SourceId, string Benchmark, string Model, double Raw, string Url = "", string Date = "",
                                       bool VendorOnly = false, string Variant = "");
 
 public sealed record SourceData(SourceInfo Source, IReadOnlyList<BenchmarkRowData> Rows);
 
-/// <summary>A benchmark source (Epoch AI, LMArena, BFCL, a user's CSV ...). Disabled sources are never fetched.</summary>
-public interface IBenchmarkSource
-{
-    SourceDefinition Definition { get; }
-    Task<SourceData> FetchAsync(CancellationToken ct = default);
-}
-
 public sealed record ArchitectureData(int Layers, int KvHeads, int HeadDim, int? SlidingWindow = null, double SlidingShare = 0);
 
 public sealed record BaseModelData(string Repository, string Relation);
 
+/// <summary>A repository's metadata as the cache keeps it.</summary>
 public sealed record RepositoryData(string Id, IReadOnlyList<BaseModelData> BaseModels, string? CreatedAt = null, ArchitectureData? Architecture = null);
 
-/// <summary>Model metadata (Hugging Face: cardData.base_model, base_model tags, createdAt, config.json).</summary>
-public interface IModelMetadataSource
-{
-    Task<RepositoryData?> GetAsync(string repository, CancellationToken ct = default);
-}
-
-/// <summary>The last refresh of one source: when, how many rows, how many catalog models it has no value for, the error.</summary>
-public sealed record SourceRunData(string? LastRefresh, int Rows, int Unmapped, string? Error, bool Refused = false);
+/// <summary>The last refresh of one source: when, how many rows, how many records the schema check dropped, how many
+/// catalog models it has no value for, the error.</summary>
+public sealed record SourceRunData(string? LastRefresh, int Rows, int Unmapped, string? Error, bool Refused = false, int Dropped = 0);
 
 public sealed record SnapshotData(string Fetched, IReadOnlyList<SourceData> Sources, IReadOnlyList<string> Refused, IReadOnlyList<string> Unmapped,
                                   IReadOnlyDictionary<string, SourceRunData>? Runs = null);

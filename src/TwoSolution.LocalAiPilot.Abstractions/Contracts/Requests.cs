@@ -21,3 +21,6 @@ public sealed record Outcome<T>(int Status, T? Value, string? Error = null, stri
     public static Outcome<T> Fail(int status, string error, string message) => new(status, default, error, message);
     public bool IsOk => Status < 300;
 }
+
+/// <summary>POST /api/v1/sources/validate: the base URL of a source to check against the Source Protocol v1.</summary>
+public sealed record ValidateSourceRequest(string Url);

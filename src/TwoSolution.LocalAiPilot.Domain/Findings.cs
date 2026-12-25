@@ -19,7 +19,10 @@ public sealed record FindingInput(
     Plan Plan, IReadOnlyList<string> UseCases, ActiveSetup Active, PendingSwitch? Pending, string NowIso,
     IReadOnlyDictionary<string, string>? ToolProbes = null, IReadOnlyDictionary<string, RunStats>? RunStats = null,
     IReadOnlyList<Rating>? Ratings = null, string? SnapshotFetched = null, IReadOnlyList<string>? Refused = null,
-    bool CatalogConnected = true, BenchmarkBook? Book = null);
+    bool CatalogConnected = true, BenchmarkBook? Book = null, Weights? Weights = null)
+{
+    public double Margin => (Weights ?? Domain.Weights.Default).Ranking.SwitchMargin;
+}
 
 /// <summary>The findings rules (ADR 0002): better proposal, fallback missing or dominated, broken tool calls of what
 /// runs, a failed or stuck switch, poor own run statistics or a bad rating of the active model, a stale snapshot or a
@@ -74,14 +77,14 @@ public static class Findings
         // better proposal: keep-or-switch says switch (the margin counts) - for the main model, or the fallback
         if (p.Main is not null && am is not null && !ModelReading.SameModel(p.Main.Name, am) && p.Main.Margin is { } mg)
             outp.Add(Make("better_proposal", Info, "A clearly better main model is available",
-                $"{p.Main.Name} scores {F(p.Main.Strength)} against {F(p.RunningMain?.Strength ?? p.Main.Strength - mg)} (+{F(mg)}, margin {F(Selection.SwitchMargin)}).",
+                $"{p.Main.Name} scores {F(p.Main.Strength)} against {F(p.RunningMain?.Strength ?? p.Main.Strength - mg)} (+{F(mg)}, margin {F(i.Margin)}).",
                 cats, [p.Main.Name, am, p.Fallback?.Name ?? ""], apply, [p.Main.Name, am, p.Fallback?.Name, af],
-                Explanation.Signals(p.Main, i.Book), ("margin", mg), ("min", Selection.SwitchMargin), ("role", "main")));
+                Explanation.Signals(p.Main, i.Book), ("margin", mg), ("min", i.Margin), ("role", "main")));
         else if (p.Fallback is not null && af is not null && !ModelReading.SameModel(p.Fallback.Name, af))
             outp.Add(Make("better_proposal", Info, "A better fallback model is available",
-                $"{p.Fallback.Name} replaces the fallback {af} (clearly stronger, margin {F(Selection.SwitchMargin)}).",
+                $"{p.Fallback.Name} replaces the fallback {af} (clearly stronger, margin {F(i.Margin)}).",
                 cats, [p.Fallback.Name, af], apply, [p.Main?.Name, p.Fallback.Name, af],
-                Explanation.Signals(p.Fallback, i.Book), ("min", Selection.SwitchMargin), ("role", "fallback")));
+                Explanation.Signals(p.Fallback, i.Book), ("min", i.Margin), ("role", "fallback")));
 
         if (am is not null && af is null)
             outp.Add(Make("fallback_missing", Warning, "No fallback model runs",

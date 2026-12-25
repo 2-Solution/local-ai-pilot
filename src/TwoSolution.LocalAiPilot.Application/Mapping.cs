@@ -69,23 +69,12 @@ internal static class Mapping
         [.. (r.BaseModels ?? []).Select(b => (b.Repository, Lineage.RelationOf(b.Relation, b.Repository)))], r.CreatedAt,
         r.Architecture is { } a ? new ModelArchitecture(a.Layers, a.KvHeads, a.HeadDim, a.SlidingWindow, a.SlidingShare) : null);
 
-    public static BenchmarkSource ToDomain(SourceInfo s) => new(s.Id, s.Name, s.Url, s.License, s.AsOf, s.Frozen, s.Cap,
-        s.Origin, SourceOrigin.WeightOf(s.Origin, s.Weight), s.Attribution,
-        s.Benchmarks is null ? null : [.. s.Benchmarks.Select(b => ToDomain(s.Id, b))], s.Category);
-
-    public static BenchmarkDef ToDomain(string sourceId, BenchmarkDefinition b)
-        => new(sourceId + "." + b.Key, string.IsNullOrWhiteSpace(b.Name) ? b.Key : b.Name, b.UseCases, b.Anchor, b.Url);
+    public static BenchmarkSource ToDomain(SourceInfo s, Weights w) => new(s.Id, s.Name, s.Url, s.License, s.AsOf, s.Frozen,
+        s.Cap ?? w.CapOf(s.Id), s.Origin, w.SourceWeight(s.Origin, s.Weight), s.Attribution, s.Kind);
 
     public static BenchmarkRow ToDomain(BenchmarkRowData r) => new(r.SourceId, r.Benchmark, r.Model, r.Raw, r.Url ?? "", r.Date ?? "", r.VendorOnly, r.Variant ?? "");
 
-    public static SourceSnapshot ToDomain(SourceData s) => new(ToDomain(s.Source), [.. s.Rows.Select(ToDomain)]);
-
-    public static SourceData ToData(SourceSnapshot s) => new(
-        new SourceInfo(s.Source.Id, s.Source.Name, s.Source.Url, s.Source.License, s.Source.AsOf, s.Source.Frozen, s.Source.Cap, s.Source.Origin,
-                       s.Source.Weight, s.Source.Attribution,
-                       s.Source.Defs is null ? null : [.. s.Source.Defs.Select(d => new BenchmarkDefinition(d.Id[(s.Source.Id.Length + 1)..], d.Name, d.UseCases, Anchor: d.Anchor, Url: d.Url))],
-                       Category: s.Source.Category),
-        [.. s.Rows.Select(r => new BenchmarkRowData(r.SourceId, r.Benchmark, r.Model, r.Raw, r.Url, r.Date, r.VendorOnly, r.Variant))]);
+    public static SourceSnapshot ToDomain(SourceData s, Weights w) => new(ToDomain(s.Source, w), [.. s.Rows.Select(ToDomain)]);
 
     // --- answers -----------------------------------------------------------------------------------------------------
     public static IReadOnlyDictionary<string, object?> ToData(Coded c)
@@ -97,7 +86,7 @@ internal static class Mapping
 
     public static SignalData ToData(Signal s) => new(s.Kind, s.Source, s.SourceName, s.Benchmark, s.Model, s.Raw, s.Value, s.Url, s.Date,
                                                      s.ScaleVersion, s.Tier, s.Weight, s.License, s.Label, s.Confidence, s.Deciding,
-                                                     s.Category, s.Origin, s.Attribution);
+                                                     s.Category, s.Origin, s.Attribution, s.UseCaseWeight, s.SourceWeight);
 
     public static PlacementData? ToData(Placement? p) => p is null ? null : new(p.GpuGb, p.RamGb);
 

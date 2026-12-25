@@ -5,10 +5,14 @@ using TwoSolution.LocalAiPilot.Domain;
 namespace TwoSolution.LocalAiPilot.Application;
 
 /// <summary>The ports every use case may need, wired once by the composition root.</summary>
-public sealed record PilotPorts(IModelRuntime Runtime, IHostActions Host, IStateStore Store, ISourceRegistry Sources, IClock Clock, IIdGenerator Ids)
+public sealed record PilotPorts(IInferenceSystem Inference, IHostActions Host, IStateStore Store, ISourceRegistry Sources, IClock Clock,
+                                IIdGenerator Ids, Func<WeightsSettings?>? WeightsSettings = null)
 {
-    public ICatalogSource Catalog => Sources.Catalog;
-    public IModelMetadataSource Metadata => Sources.Metadata;
+    public IInferenceSystem Runtime => Inference;
+
+    /// <summary>The effective weights: the defaults with the Weights section laid over them (an invalid section: the
+    /// defaults, and the error is reported).</summary>
+    public Weights Weights => WeightsUseCase.Effective(WeightsSettings?.Invoke()).Weights;
 }
 
 /// <summary>Serialises every read-modify-write of the state (the routes and the background rounds write it).</summary>
@@ -52,39 +56,24 @@ internal static class Loader
     public static CatalogStatus Status(CatalogResult c) => new(c.Source, c.Enabled, c.Connected, c.Entries.Count, c.Refreshed,
         c.Connected ? null : c.Error ?? "LocalAI gallery not connected");
 
-    /// <summary>The reference data of the enabled mapping and table sources (a failing source is skipped).</summary>
-    public static async Task<ReferenceData> ReferencesAsync(ISourceRegistry r, CancellationToken ct)
-    {
-        var aliases = new List<(string, string)>();
-        var ratings = new List<(string, string, string)>();
-        foreach (var m in r.Mappings.Where(x => x.Definition.Enabled))
-            if (await Try(() => m.ReadAsync(ct)) is { } l) aliases.AddRange(l.Select(a => (a.Name, a.Target)));
-        foreach (var t in r.Tables.Where(x => x.Definition.Enabled))
-            if (await Try(() => t.ReadAsync(ct)) is { } d) ratings.AddRange(d.QuantRatings.Select(q => (q.Repository, q.Quant, q.RatedAs)));
-        return new ReferenceData(aliases, ratings);
-    }
-
-    /// <summary>The snapshot's sources with the current configuration applied: a source switched off since is
-    /// dropped, the current name, origin, weight, attribution and benchmark definitions win over the stored ones.</summary>
+    /// <summary>The snapshot's sources with the current configuration applied: a source switched off or removed since
+    /// is dropped, the configured weight wins over the stored one.</summary>
     public static SnapshotData? Current(SnapshotData? s, ISourceRegistry? r)
     {
         if (s is null || r is null) return s;
-        var defs = r.Definitions.Where(d => d.Category == SourceCategories.Benchmarks).ToDictionary(d => d.Id, StringComparer.Ordinal);
-        var sources = s.Sources.Where(x => !defs.TryGetValue(x.Source.Id, out var d) || d.Enabled)
-            .Select(x => defs.TryGetValue(x.Source.Id, out var d)
-                ? x with { Source = x.Source with { Name = d.Name, Origin = d.Origin, Weight = d.Weight, Attribution = d.Attribution,
-                                                    License = d.License ?? x.Source.License, Frozen = x.Source.Frozen || d.Frozen,
-                                                    Cap = d.Cap ?? x.Source.Cap, Benchmarks = d.Benchmarks ?? x.Source.Benchmarks } }
-                : x).ToList();
+        var on = r.Sources.Where(x => x.Enabled).ToDictionary(x => x.Id, StringComparer.Ordinal);
+        var sources = s.Sources.Where(x => on.ContainsKey(x.Source.Id))
+                               .Select(x => x with { Source = x.Source with { Weight = on[x.Source.Id].Weight } }).ToList();
         return s with { Sources = sources };
     }
 
     /// <summary>The benchmark book of a stored snapshot (null without one).</summary>
-    public static BenchmarkBook? Book(SnapshotData? s)
+    public static BenchmarkBook? Book(SnapshotData? s, Weights? w = null)
     {
         if (s is null || s.Sources.Count == 0) return null;
-        var src = s.Sources.Select(Mapping.ToDomain).ToList();
-        var book = new BenchmarkBook(s.Fetched, src.Select(x => x.Source), src.SelectMany(x => x.Rows));
+        w ??= Weights.Default;
+        var src = s.Sources.Select(x => Mapping.ToDomain(x, w)).ToList();
+        var book = new BenchmarkBook(s.Fetched, src.Select(x => x.Source), src.SelectMany(x => x.Rows), w.Anchors);
         return book.IsEmpty ? null : book;
     }
 
@@ -113,13 +102,13 @@ internal static class Loader
 
     public static async Task<Loaded> LoadAsync(PilotPorts ports, CancellationToken ct)
     {
-        var catalog = await ports.Catalog.ReadAsync(ct);
+        var catalog = await SourceReader.CatalogAsync(ports, ct);
         var runtime = ports.Runtime;
-        var reachable = runtime.Enabled && catalog.Connected;
+        var reachable = runtime.Enabled && (await Try(async () => (object)await runtime.ReachableAsync(ct)) is true);
         IReadOnlyList<string> names = reachable ? await Try(() => runtime.InstalledAsync(ct)) ?? [] : [];
         var cloud = runtime.CloudModels;
         var meta = await ports.Store.LoadMetadataAsync(ct);
-        var refs = await ReferencesAsync(ports.Sources, ct);
+        var refs = await SourceReader.ReferencesAsync(ports.Sources, ct);
         var gallery = catalog.Entries.Select(e => WithLineage(Mapping.ToDomain(e), meta, refs)).ToList();
         var byName = gallery.GroupBy(g => g.Name).ToDictionary(g => g.Key, g => g.First());
         var installed = names.Where(n => !cloud.Contains(n))
@@ -141,7 +130,8 @@ internal static class Loader
         IReadOnlyDictionary<string, RunStatsData> runs = ports.Host.Configured
             ? await Try(() => ports.Host.RunStatsAsync(ct)) ?? new Dictionary<string, RunStatsData>() : new Dictionary<string, RunStatsData>();
         var snapshot = Current(await ports.Store.LoadSnapshotAsync(ct), ports.Sources);
-        var book = Book(snapshot);
+        var weights = ports.Weights;
+        var book = Book(snapshot, weights);
         var state = await StateGate.ReadAsync(ports.Store, ct);
         var gpus = (machine?.Gpus ?? []).Select(Mapping.ToDomain).ToList();
         var am = active?.Main;
@@ -156,7 +146,7 @@ internal static class Loader
         var input = new PlanInput(state.Selected, gallery, installed, t, [.. cloud], [.. installed.Select(m => m.Name)],
             new ActiveSetup(am, active?.Fallback), configs, settings is null ? null : new RuntimeSettings(settings.SingleBackend, settings.MaxActiveBackends),
             state.Ratings, book, runs.ToDictionary(k => k.Key, k => Mapping.ToDomain(k.Value)), Today(ports.Clock),
-            state.ToolProbes.ToDictionary(k => k.Key, k => k.Value.Result));
+            state.ToolProbes.ToDictionary(k => k.Key, k => k.Value.Result), weights);
         return new Loaded(input, Status(catalog), state, book, snapshot, configs, cloud, reachable);
     }
 

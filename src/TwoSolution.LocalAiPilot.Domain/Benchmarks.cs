@@ -7,71 +7,16 @@ namespace TwoSolution.LocalAiPilot.Domain;
 /// frozen (no longer updated) and the cap its values get while frozen (ADR 0002 step 5).</summary>
 public sealed record BenchmarkSource(string Id, string Name, string Url, string License, string AsOf, bool Frozen = false, double? Cap = null,
                                      string Origin = SourceOrigin.Independent, double Weight = 1.0, string? Attribution = null,
-                                     IReadOnlyList<BenchmarkDef>? Defs = null, string Category = SourceOrigin.BenchmarksCategory);
+                                     string Category = SourceOrigin.BenchmarkKind);
 
-/// <summary>One benchmark of a source as configured: its id (source id + "." + key), display name, the use cases it
-/// speaks for with their weights ("general" = the general profile), its anchor rank (lower = preferred anchor of the
-/// common scale) and the link to its page.</summary>
-public sealed record BenchmarkDef(string Id, string Name, IReadOnlyDictionary<string, double> UseCases, int? Anchor = null, string? Url = null);
-
-/// <summary>The origin of a source (who produced the values) and the trust it gets by default: independent third-party
-/// leaderboards 1.0, community (crowd-submitted) 0.7, vendor (self-reported, model cards) 0.4; curated tables only map
-/// names; own measurements are internal signals. A source may lower its weight, never raise it above its origin's.</summary>
+/// <summary>The origin of a source (who produced the values): independent third-party leaderboards, community
+/// (crowd-submitted), vendor (self-reported, model cards), curated (name tables only), own (measured here). The default
+/// trust per origin is in Weights.Origins.</summary>
 public static class SourceOrigin
 {
     public const string Independent = "independent", Vendor = "vendor", Community = "community", Curated = "curated", Own = "own";
-    public const string BenchmarksCategory = "benchmarks";
+    public const string BenchmarkKind = "benchmark";
     public static readonly IReadOnlyList<string> All = [Independent, Vendor, Community, Curated, Own];
-
-    /// <summary>The default weight of an origin (null: the origin gives no benchmark values).</summary>
-    public static double? DefaultWeight(string origin) => origin switch
-    {
-        Independent => 1.0,
-        Community => 0.7,
-        Vendor => 0.4,
-        Own => 1.0,
-        _ => null,
-    };
-
-    /// <summary>The weight a source gets: its own (when set and not above the origin's), else the origin's.</summary>
-    public static double WeightOf(string origin, double? configured)
-    {
-        var d = DefaultWeight(origin) ?? 0;
-        return configured is { } c && c >= 0 ? Math.Min(c, d) : d;
-    }
-}
-
-/// <summary>Which benchmarks each use case reads, and the anchors of the scale: from the configured sources, else the
-/// built-in defaults (BenchmarkCatalog).</summary>
-public sealed record BenchmarkProfiles(
-    IReadOnlyList<(string Benchmark, double Weight)> General,
-    IReadOnlyDictionary<string, IReadOnlyList<(string Benchmark, double Weight)>> Profiles,
-    IReadOnlyList<string> Anchors)
-{
-    public const string GeneralUseCase = "general";
-    public static readonly BenchmarkProfiles Default = new(BenchmarkCatalog.General, BenchmarkCatalog.Profiles, BenchmarkCatalog.Anchors);
-
-    /// <summary>The profiles of the sources' benchmark definitions; sources without definitions keep the defaults.</summary>
-    public static BenchmarkProfiles From(IEnumerable<BenchmarkSource> sources)
-    {
-        var defs = sources.SelectMany(s => s.Defs ?? []).ToList();
-        if (defs.Count == 0) return Default;
-        var general = new List<(string, double)>();
-        var profiles = new Dictionary<string, List<(string, double)>>(StringComparer.Ordinal);
-        foreach (var d in defs)
-            foreach (var (uc, w) in d.UseCases.OrderBy(k => k.Key, StringComparer.Ordinal))
-            {
-                if (w <= 0) continue;
-                if (uc == GeneralUseCase) general.Add((d.Id, w));
-                else
-                {
-                    if (!profiles.TryGetValue(uc, out var l)) profiles[uc] = l = [];
-                    l.Add((d.Id, w));
-                }
-            }
-        var anchors = defs.Where(d => d.Anchor is not null).OrderBy(d => d.Anchor).ThenBy(d => d.Id, StringComparer.Ordinal).Select(d => d.Id).ToList();
-        return new(general, profiles.ToDictionary(k => k.Key, k => (IReadOnlyList<(string, double)>)k.Value), anchors.Count > 0 ? anchors : BenchmarkCatalog.Anchors);
-    }
 }
 
 /// <summary>One measured value: the benchmark, the model as the source names it, the raw value (higher is better), the
@@ -240,7 +185,6 @@ public sealed class BenchmarkBook
     public string ScaleVersion { get; }
     public string? Anchor { get; }
     public IReadOnlyList<string> Unscaled { get; }
-    public BenchmarkProfiles Profiles { get; }
 
     public BenchmarkBook(string date, IEnumerable<BenchmarkSource> sources, IEnumerable<BenchmarkRow> rows, IReadOnlyList<string>? anchors = null)
     {
@@ -252,8 +196,7 @@ public sealed class BenchmarkBook
                        .Select(g => g.OrderByDescending(r => r.Raw).ThenBy(r => r.Variant, StringComparer.Ordinal).First()).ToList();
         var raw = best.GroupBy(r => r.Benchmark).ToDictionary(g => g.Key,
             g => (IReadOnlyDictionary<string, double>)g.ToDictionary(r => ModelKey.Normalize(r.Model), r => r.Raw));
-        Profiles = BenchmarkProfiles.From(Sources.Values);
-        anchors ??= Profiles.Anchors;
+        anchors ??= BenchmarkCatalog.Anchors;
         Fits = ScaleFitting.Fit(raw, anchors);
         Anchor = anchors.FirstOrDefault(Fits.ContainsKey);
         ScaleVersion = ScaleFitting.VersionOf(date, Anchor);
@@ -363,33 +306,39 @@ public sealed record ModelIdentity(IReadOnlyList<string> DirectKeys, IReadOnlyLi
     }
 }
 
-/// <summary>Which benchmarks each use case reads (ADR 0002 step 6) and the anchor of the scale. A profile with a
-/// single benchmark (with data) is averaged with the general profile.</summary>
+/// <summary>The built-in benchmark ids (sources name their results so; ids are independent of the source, two sources
+/// of the same benchmark meet), the default use-case profiles (ADR 0002 step 6) and the anchors of the scale. A
+/// profile with a single benchmark (with data) is averaged with the general profile.</summary>
 public static class BenchmarkCatalog
 {
-    public const string Eci = "epoch.eci", SweBench = "epoch.swe_bench_verified", Aider = "epoch.aider_polyglot",
-        TerminalBench = "epoch.terminalbench", FictionLive = "epoch.fictionlivebench",
-        ArenaOverall = "lmarena.overall", ArenaNonEnglish = "lmarena.non_english", ArenaCoding = "lmarena.coding",
-        ArenaCreative = "lmarena.creative_writing", ArenaLonger = "lmarena.longer_query",
-        Bfcl = "bfcl.overall", LegalBench = "legalbench.overall", LawBench = "lawbench.overall", OpenMedical = "openmedical.overall",
-        AaIndex = "artificialanalysis.intelligence";
+    public const string Eci = "eci", SweBench = "swe_bench_verified", Aider = "aider_polyglot",
+        TerminalBench = "terminal_bench", FictionLive = "fiction_live_bench",
+        ArenaOverall = "lmarena_overall", ArenaNonEnglish = "lmarena_non_english", ArenaCoding = "lmarena_coding",
+        ArenaCreative = "lmarena_creative_writing", ArenaLonger = "lmarena_longer_query",
+        Bfcl = "bfcl_overall", LegalBench = "legalbench", LawBench = "lawbench", OpenMedical = "open_medical_llm",
+        AaIndex = "aa_intelligence_index";
 
     /// <summary>The anchor of the common scale, in order of preference: Epoch's capabilities index, then LMArena.</summary>
     public static readonly IReadOnlyList<string> Anchors = [Eci, ArenaOverall, AaIndex];
 
-    public static readonly IReadOnlyList<(string Benchmark, double Weight)> General = [(Eci, 1.0), (ArenaOverall, 1.0), (AaIndex, 1.0)];
+    /// <summary>The id of a benchmark as a result names it: lower case, runs of other characters become '_'
+    /// ('SWE-bench Verified' -> 'swe_bench_verified').</summary>
+    public static string IdOf(string? name)
+        => System.Text.RegularExpressions.Regex.Replace((name ?? "").Trim().ToLowerInvariant(), "[^a-z0-9]+", "_").Trim('_');
 
-    /// <summary>Per use case the matching benchmarks and their weights; BFCL is stale and weighs half.</summary>
-    public static readonly IReadOnlyDictionary<string, IReadOnlyList<(string Benchmark, double Weight)>> Profiles =
-        new Dictionary<string, IReadOnlyList<(string, double)>>
+    /// <summary>Per use case the matching benchmarks and their weights (BFCL is stale and weighs half); "general" is
+    /// the general profile.</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> DefaultUseCases() =>
+        new Dictionary<string, IReadOnlyDictionary<string, double>>(StringComparer.OrdinalIgnoreCase)
         {
-            ["programming"] = [(Aider, 1.0), (SweBench, 1.0), (TerminalBench, 1.0), (ArenaCoding, 0.5)],
-            ["data"] = [(Bfcl, 0.5)],
-            ["support"] = [(Bfcl, 0.5), (ArenaNonEnglish, 1.0)],
-            ["legal"] = [(LegalBench, 1.0), (LawBench, 1.0)],
-            ["medical"] = [(OpenMedical, 1.0)],
-            ["research"] = [(Eci, 1.0), (ArenaOverall, 1.0), (FictionLive, 1.0), (ArenaLonger, 0.5)],
-            ["office"] = [(Eci, 1.0), (ArenaOverall, 1.0), (ArenaNonEnglish, 1.0)],
-            ["creative"] = [(ArenaCreative, 1.0), (ArenaOverall, 0.5)],
+            [Weights.General] = new Dictionary<string, double> { [Eci] = 1.0, [ArenaOverall] = 1.0, [AaIndex] = 1.0 },
+            ["programming"] = new Dictionary<string, double> { [Aider] = 1.0, [SweBench] = 1.0, [TerminalBench] = 1.0, [ArenaCoding] = 0.5 },
+            ["data"] = new Dictionary<string, double> { [Bfcl] = 0.5 },
+            ["support"] = new Dictionary<string, double> { [Bfcl] = 0.5, [ArenaNonEnglish] = 1.0 },
+            ["legal"] = new Dictionary<string, double> { [LegalBench] = 1.0, [LawBench] = 1.0 },
+            ["medical"] = new Dictionary<string, double> { [OpenMedical] = 1.0 },
+            ["research"] = new Dictionary<string, double> { [Eci] = 1.0, [ArenaOverall] = 1.0, [FictionLive] = 1.0, [ArenaLonger] = 0.5 },
+            ["office"] = new Dictionary<string, double> { [Eci] = 1.0, [ArenaOverall] = 1.0, [ArenaNonEnglish] = 1.0 },
+            ["creative"] = new Dictionary<string, double> { [ArenaCreative] = 1.0, [ArenaOverall] = 0.5 },
         };
 }

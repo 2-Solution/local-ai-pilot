@@ -32,6 +32,9 @@ public sealed record ScoreCard(
     double SizeTerm, double QuantPenalty, string QuantLabel, double RunAdjustment, RunStats? Runs, double Penalty,
     double SpeedFactor, double Recency, IReadOnlyList<Evidence> Evidence, string Confidence, bool BenchmarkMode, string Deciding)
 {
+    /// <summary>The use-case weight each benchmark of the evidence had (summed over the selected use cases).</summary>
+    public IReadOnlyDictionary<string, double> ProfileWeights { get; init; } = new Dictionary<string, double>();
+
     public bool EstimateOnly => Coverage <= 0;
 }
 
@@ -40,8 +43,9 @@ public sealed record ScoreCard(
 public sealed record ScoringContext(IReadOnlyList<string> UseCases, BenchmarkBook? Book = null,
                                     IReadOnlyDictionary<string, RunStats>? RunStats = null, string? Today = null,
                                     IReadOnlyDictionary<string, IReadOnlyList<double>>? FamilyVersions = null,
-                                    double? SpeedRatio = null, IReadOnlyDictionary<string, string>? ToolProbes = null)
+                                    double? SpeedRatio = null, IReadOnlyDictionary<string, string>? ToolProbes = null, Weights? Weights = null)
 {
+    public Weights W => Weights ?? Domain.Weights.Default;
     public static ScoringContext Heuristic(IReadOnlyList<string> cats) => new(cats);
     /// <summary>A snapshot with data exists: the benchmark rules apply.</summary>
     public bool BenchmarkMode => Book is { IsEmpty: false };
@@ -80,22 +84,24 @@ public static class Scoring
 
     /// <summary>The score adjustment from own runs (0 below MinRuns): an upper bound below 0.8 subtracts
     /// (0.8 - upper) x 100, at most 30; a lower bound from 0.95 adds 2.</summary>
-    public static double RunAdjustment(RunStats? r)
+    public static double RunAdjustment(RunStats? r, SignalWeights? w = null)
     {
-        if (r is null || r.Runs < MinRuns) return 0;
-        if (r.SuccessHigh is { } hi && hi < OkMin) return -Math.Min(MaxRunPenalty, R2((OkMin - hi) * 100));
-        if (r.SuccessLow is { } lo && lo >= GoodRunMin) return GoodRunBonus;
+        w ??= Weights.Default.Signals;
+        if (r is null || r.Runs < w.MinRuns) return 0;
+        if (r.SuccessHigh is { } hi && hi < w.RunOkMin) return -Math.Min(w.RunMaxPenalty, R2((w.RunOkMin - hi) * 100));
+        if (r.SuccessLow is { } lo && lo >= w.RunGoodMin) return w.RunGoodBonus;
         return 0;
     }
 
     /// <summary>+3 under 3 months, +1.5 under 9 months since release; only used without a benchmark.</summary>
-    public static double Recency(string? release, string? today)
+    public static double Recency(string? release, string? today, SignalWeights? w = null)
     {
+        w ??= Weights.Default.Signals;
         if (release is null || today is null) return 0;
         if (!DateTime.TryParse(release, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var r)
             || !DateTime.TryParse(today, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var t)) return 0;
         var months = (t - r).TotalDays / 30.44;
-        return months < 0 ? 0 : months < RecentMonths ? RecentBonus : months < FairlyRecentMonths ? FairlyRecentBonus : 0;
+        return months < 0 ? 0 : months < RecentMonths ? w.RecentBonus : months < FairlyRecentMonths ? w.FairlyRecentBonus : 0;
     }
 
     public static string ConfidenceOf(double coverage, double tierWeight, bool benchmarkMode)
@@ -131,10 +137,10 @@ public static class Scoring
 
     /// <summary>The score of one use case: its benchmarks' renormalised weighted mean; with fewer than two of its
     /// benchmarks found it is averaged with the general profile (which then counts as one more component).</summary>
-    public static ProfileScore Profile(string? useCase, Func<string, Evidence?> find, BenchmarkProfiles? profiles = null)
+    public static ProfileScore Profile(string? useCase, Func<string, Evidence?> find, Weights? profiles = null)
     {
-        profiles ??= BenchmarkProfiles.Default;
-        var general = Over(profiles.General, find);
+        profiles ??= Weights.Default;
+        var general = Over(profiles.GeneralProfile, find);
         if (useCase is null || !profiles.Profiles.TryGetValue(useCase, out var profile))
             return general.Weight > 0
                 ? new(R2(general.Sum / general.Weight), Math.Round(general.Weight / general.Total, 3), Math.Round(general.TierSum / general.Weight, 3), general.Used)
@@ -158,9 +164,9 @@ public static class Scoring
 
     /// <summary>The use-case score over the selected use cases: the mean of their profile scores (none selected: the
     /// general profile).</summary>
-    public static ProfileScore ForUseCases(IReadOnlyList<string> cats, Func<string, Evidence?> find, BenchmarkProfiles? profiles = null)
+    public static ProfileScore ForUseCases(IReadOnlyList<string> cats, Func<string, Evidence?> find, Weights? profiles = null)
     {
-        profiles ??= BenchmarkProfiles.Default;
+        profiles ??= Weights.Default;
         var sel = cats.Where(c => profiles.Profiles.ContainsKey(c)).Distinct().ToList();
         if (sel.Count == 0) return Profile(null, find, profiles);
         var ps = sel.Select(c => Profile(c, find, profiles)).ToList();
@@ -178,6 +184,7 @@ public static class Scoring
                                   double? tokS = null, double? totalParamsB = null)
     {
         var evidence = new List<Evidence>();
+        var profileWeights = new Dictionary<string, double>();
         double coverage = 0, tierW = 0, bench = 0;
         if (ctx.Book is { IsEmpty: false } book)
         {
@@ -185,28 +192,31 @@ public static class Scoring
             var gens = NewerGenerations(m.Name, ctx.FamilyVersions);
             var cache = new Dictionary<string, Evidence?>();
             Evidence? Find(string b) => cache.TryGetValue(b, out var e) ? e : cache[b] = book.Lookup(b, id, gens);
-            var ps = ForUseCases(ctx.UseCases, Find, ctx.Book?.Profiles);
+            var ps = ForUseCases(ctx.UseCases, Find, ctx.W);
             coverage = ps.Coverage; tierW = ps.TierWeight; bench = ps.Value;
             evidence.AddRange(ps.Used.Select(u => u.E));
+            foreach (var (e, pw) in ps.Used) profileWeights[e.Benchmark] = profileWeights.GetValueOrDefault(e.Benchmark) + pw;
         }
-        var quant = Quantization.Of(m);
+        var w = ctx.W.Signals;
+        var quant = Quantization.Of(m, ctx.W.Quantization);
         RunStats? runs = null;
         ctx.RunStats?.TryGetValue(name, out runs);
-        var adj = RunAdjustment(runs);
+        var adj = RunAdjustment(runs, w);
         double benchPart = 0, sizeTerm = 0, qp = 0;
         if (coverage > 0)
         {
-            sizeTerm = R2(SizeTermPerDoubling * Math.Log2(Math.Max(1, totalParamsB ?? ModelReading.SizeParams(m.Name, m.Description) ?? 1)));
+            sizeTerm = R2(w.SizeTermPerDoubling * Math.Log2(Math.Max(1, totalParamsB ?? ModelReading.SizeParams(m.Name, m.Description) ?? 1)));
             qp = quant.Penalty;
             benchPart = R2((bench * Math.Sqrt(coverage) * tierW + sizeTerm) * (1 - qp));
         }
-        var trust = ctx.BenchmarkMode ? EstimateTrust : 1.0;
+        var trust = ctx.BenchmarkMode ? w.EstimateTrust : 1.0;
         var estPart = R2(estimate * trust * (1 - Math.Sqrt(coverage) * tierW));
-        var recency = coverage > 0 ? 0 : Recency(m.ReleaseDate, ctx.Today);
-        var speed = Memory.SpeedFactor(tokS);
+        var recency = coverage > 0 ? 0 : Recency(m.ReleaseDate, ctx.Today, w);
+        var speed = Memory.SpeedFactor(tokS, ctx.W.Ranking.SoftSpeedTokPerSec);
         var final = R2((benchPart + estPart + recency + adj - penalty) * speed);
         var deciding = Math.Abs(adj) > Math.Max(benchPart, estPart) ? "run_stats" : benchPart >= estPart && coverage > 0 ? "benchmark" : "heuristic";
         return new ScoreCard(final, estimate, coverage, tierW, bench, benchPart, estPart, sizeTerm, qp, quant.Label, adj, runs, penalty,
-                             Math.Round(speed, 3), recency, evidence, ConfidenceOf(coverage, tierW, ctx.BenchmarkMode), ctx.BenchmarkMode, deciding);
+                             Math.Round(speed, 3), recency, evidence, ConfidenceOf(coverage, tierW, ctx.BenchmarkMode), ctx.BenchmarkMode, deciding)
+        { ProfileWeights = profileWeights };
     }
 }

@@ -1,0 +1,58 @@
+namespace TwoSolution.LocalAiPilot.Abstractions.Contracts;
+
+/// <summary>Section Weights: every value is optional and overrides the code default (see appsettings.Weights.example.json).</summary>
+public sealed class WeightsSettings
+{
+    /// <summary>Default trust per origin (independent 1.0, community 0.7, vendor 0.4, own 1.0; curated must stay 0).</summary>
+    public Dictionary<string, double>? Origins { get; set; }
+    /// <summary>Per use case the weight (0-1) per benchmark id; "general" is the general profile; 0 removes a benchmark.</summary>
+    public Dictionary<string, Dictionary<string, double>>? UseCases { get; set; }
+    public SignalSettings? Signals { get; set; }
+    /// <summary>Quantization label -> quality penalty (0-0.9), e.g. "Q4_K_M": 0.05.</summary>
+    public Dictionary<string, double>? Quantization { get; set; }
+    public RankingSettings? Ranking { get; set; }
+    /// <summary>The benchmark ids that anchor the common scale, in order of preference.</summary>
+    public List<string>? Anchors { get; set; }
+    /// <summary>Source id -> the cap (0-100) of its values on the common scale while frozen.</summary>
+    public Dictionary<string, double>? FrozenCaps { get; set; }
+}
+
+/// <summary>How the final score combines benchmark evidence, the heuristic estimate, own run statistics and ratings.</summary>
+public sealed class SignalSettings
+{
+    /// <summary>How much an estimate counts while benchmark data exists (0-1, default 0.6).</summary>
+    public double? EstimateTrust { get; set; }
+    /// <summary>Points per doubling of the total parameters next to a benchmark (default 0.5).</summary>
+    public double? SizeTermPerDoubling { get; set; }
+    /// <summary>Own run statistics count from this many runs (default 20).</summary>
+    public int? MinRuns { get; set; }
+    /// <summary>An upper success bound below this subtracts (RunOkMin - upper) x 100 points (default 0.8).</summary>
+    public double? RunOkMin { get; set; }
+    /// <summary>A lower success bound from this adds RunGoodBonus (default 0.95 / 2).</summary>
+    public double? RunGoodMin { get; set; }
+    public double? RunGoodBonus { get; set; }
+    /// <summary>The largest run penalty (default 30).</summary>
+    public double? RunMaxPenalty { get; set; }
+    /// <summary>A "bad" rating excludes the model for that use-case set (default true).</summary>
+    public bool? RatingVeto { get; set; }
+    /// <summary>Recency bonus without a benchmark: under 3 months (default 3) and under 9 months (default 1.5).</summary>
+    public double? RecentBonus { get; set; }
+    public double? FairlyRecentBonus { get; set; }
+    /// <summary>Points a fallback with flaky tool calls loses in tool use cases (default 5).</summary>
+    public double? FlakyToolPenalty { get; set; }
+    /// <summary>Points a fallback without visible tool support loses (default 5).</summary>
+    public double? UnknownToolsPenalty { get; set; }
+}
+
+/// <summary>The ranking rules.</summary>
+public sealed class RankingSettings
+{
+    /// <summary>Points a challenger needs over the running model (default 10).</summary>
+    public double? SwitchMargin { get; set; }
+    /// <summary>Extra points over a model rated "good" (default 10).</summary>
+    public double? GoodMargin { get; set; }
+    /// <summary>The hard speed gate in tokens per second (default 5).</summary>
+    public double? MinTokPerSec { get; set; }
+    /// <summary>Below this speed the score is softened by sqrt(tok/s / this) (default 8).</summary>
+    public double? SoftSpeedTokPerSec { get; set; }
+}

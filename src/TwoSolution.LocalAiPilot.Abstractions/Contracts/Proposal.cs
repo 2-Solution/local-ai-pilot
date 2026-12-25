@@ -30,7 +30,7 @@ public sealed record SignalData(
     string Kind, string? Source = null, string? SourceName = null, string? Benchmark = null, string? Model = null, double? Raw = null,
     double? Value = null, string? Url = null, string? Date = null, string? ScaleVersion = null, string? Tier = null, double? Weight = null,
     string? License = null, string? Label = null, string? Confidence = null, bool Deciding = false,
-    string? Category = null, string? Origin = null, string? Attribution = null);
+    string? Category = null, string? Origin = null, string? Attribution = null, double? UseCaseWeight = null, double? SourceWeight = null);
 
 public sealed record RoleCompareData(string? From, string? To, bool Same, IReadOnlyList<IReadOnlyDictionary<string, object?>> Reasons,
                                      IReadOnlyList<IReadOnlyDictionary<string, object?>> Tradeoffs);
@@ -60,9 +60,27 @@ public sealed record FindingData(string Id, string Fingerprint, string Kind, str
 
 public sealed record FindingsData(string? Checked, IReadOnlyList<FindingData> Findings);
 
-/// <summary>One source as GET /api/v1/sources lists it (no secrets).</summary>
-public sealed record SourceStatusData(string Id, string Name, string Category, string Type, string Origin, bool Enabled, string? License,
-                                      string? Attribution, string? Homepage, double? Weight, bool Frozen, string? Note,
-                                      string? LastRefresh, int Rows, int Unmapped, string? Error, IReadOnlyList<string>? Benchmarks = null);
+/// <summary>One source as GET /api/v1/sources lists it (no secrets): kinds, origin and the effective weight, built-in
+/// or external, license and attribution, and its last refresh (rows, records dropped by the schema check, catalog models
+/// it has no value for, error).</summary>
+public sealed record SourceStatusData(string Id, string Name, IReadOnlyList<string> Kinds, string Origin, bool Enabled, bool BuiltIn,
+                                      string? Url, string? License, string? Attribution, string? Homepage, double? Weight, bool Frozen,
+                                      string? Updated, string? Note, string? LastRefresh, int Rows, int Dropped, int Unmapped, string? Error);
 
 public sealed record SourcesData(IReadOnlyList<SourceStatusData> Sources, string? ConfigError);
+
+/// <summary>The result of checking a URL against the Source Protocol v1: the manifest, and per kind the valid items,
+/// the dropped ones and the first errors.</summary>
+public sealed record KindReport(string Kind, int Items, int Dropped, IReadOnlyList<string> Errors);
+
+public sealed record ValidationReport(string Url, bool Valid, Protocol.SourceManifest? Manifest, IReadOnlyList<KindReport> Kinds, IReadOnlyList<string> Errors);
+
+/// <summary>The effective weights (defaults merged with the Weights section).</summary>
+public sealed record WeightsData(
+    IReadOnlyDictionary<string, double> Origins,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, double>> UseCases,
+    IReadOnlyDictionary<string, object> Signals,
+    IReadOnlyDictionary<string, double> Quantization,
+    IReadOnlyDictionary<string, double> Ranking,
+    IReadOnlyList<string> Anchors,
+    string? ConfigError);

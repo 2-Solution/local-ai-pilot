@@ -45,9 +45,19 @@ public static class Quantization
     }
 
     /// <summary>The quantization of a catalog entry, the default when nothing shows.</summary>
-    public static QuantInfo Of(GalleryModel m)
+    /// <summary>The default penalty per label (Weights:Quantization overrides single entries).</summary>
+    public static IReadOnlyDictionary<string, double> DefaultPenalties()
+    {
+        var d = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (_, i) in Table) d.TryAdd(i.Label, i.Penalty);
+        d.TryAdd(Default.Label.TrimEnd('?') + "?", Default.Penalty);
+        return d;
+    }
+
+    public static QuantInfo Of(GalleryModel m, IReadOnlyDictionary<string, double>? penalties = null)
     {
         var own = Detect(m.Name, m.Files) ?? Default;
+        if (penalties is not null && penalties.TryGetValue(own.Label, out var p)) own = own with { Penalty = p };
         // a reference table may rate a file as a better type when an independent measurement shows it (whichllm quant_quality)
         if (m.RatedQuant is { } rated && Detect(rated) is { } better && better.Penalty < own.Penalty)
             return own with { Label = $"{own.Label} (rated as {better.Label})", Penalty = better.Penalty };

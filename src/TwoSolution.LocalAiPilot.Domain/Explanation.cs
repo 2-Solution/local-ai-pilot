@@ -18,7 +18,8 @@ public sealed record Comparison(RoleComparison Main, RoleComparison Fallback)
 public sealed record Signal(string Kind, string? Source = null, string? SourceName = null, string? Benchmark = null, string? Model = null,
                             double? Raw = null, double? Value = null, string? Url = null, string? Date = null, string? ScaleVersion = null,
                             string? Tier = null, double? Weight = null, string? License = null, string? Label = null, string? Confidence = null,
-                            bool Deciding = false, string? Category = null, string? Origin = null, string? Attribution = null);
+                            bool Deciding = false, string? Category = null, string? Origin = null, string? Attribution = null,
+                            double? UseCaseWeight = null, double? SourceWeight = null);
 
 /// <summary>Why the proposal is better than what runs and what it costs (step 10).</summary>
 public static class Explanation
@@ -90,7 +91,7 @@ public static class Explanation
     /// <summary>The proposal against what runs now (per role); a role whose proposal is the model that runs, or that
     /// has no proposal, changes nothing.</summary>
     public static Comparison Compare(IReadOnlyList<string> cats, Plan p, ActiveSetup? active, IReadOnlyList<GalleryModel> gallery,
-                                     IReadOnlyList<GalleryModel> installed, MachineTier? t, IReadOnlyDictionary<string, ModelConfig>? configs = null)
+                                     IReadOnlyList<GalleryModel> installed, MachineTier? t, IReadOnlyDictionary<string, ModelConfig>? configs = null, double switchMargin = Selection.SwitchMargin)
     {
         active ??= new ActiveSetup(null, null);
         var mainGb = p.Main?.SizeGb ?? 0;
@@ -113,7 +114,7 @@ public static class Explanation
             if (running is not null && !running.Score.EstimateOnly && !nw.Score.EstimateOnly && nw.Strength > running.Strength)
                 reasons.Insert(0, Coded.Of("better_benchmark", ("from", running.Strength), ("to", nw.Strength)));
             // the fallback's score is mostly its size: no "stronger" claim
-            if (role == "main" && nw.Margin is { } mg && old is not null) reasons.Insert(0, Coded.Of("clear_gain", ("margin", mg), ("min", Selection.SwitchMargin)));
+            if (role == "main" && nw.Margin is { } mg && old is not null) reasons.Insert(0, Coded.Of("clear_gain", ("margin", mg), ("min", switchMargin)));
             return new RoleComparison(cur, nw.Name, false, reasons, ts);
         }
         return new Comparison(One("main"), One("fallback"));
@@ -132,7 +133,8 @@ public static class Explanation
                                 string.IsNullOrEmpty(e.Row.Url) ? e.Source.Url : e.Row.Url,
                                 string.IsNullOrEmpty(e.Row.Date) ? e.Source.AsOf : e.Row.Date, book?.ScaleVersion, e.Tier, e.TierWeight,
                                 e.Source.License, Deciding: s.Deciding == "benchmark" && ReferenceEquals(e, top),
-                                Category: e.Source.Category, Origin: e.Source.Origin, Attribution: e.Source.Attribution));
+                                Category: e.Source.Category, Origin: e.Source.Origin, Attribution: e.Source.Attribution,
+                                UseCaseWeight: s.ProfileWeights.TryGetValue(e.Benchmark, out var uw) ? Math.Round(uw, 3) : null, SourceWeight: e.Source.Weight));
         if (s.Runs is { } r) outp.Add(new Signal("run_stats", Value: s.RunAdjustment, Raw: r.Success, Label: $"{r.Runs} runs", Deciding: s.Deciding == "run_stats", Category: SourceOrigin.Own, Origin: SourceOrigin.Own));
         if (c.ToolProbe is { } tp) outp.Add(new Signal("tool_probe", Label: tp, Category: SourceOrigin.Own, Origin: SourceOrigin.Own));
         if (rating is not null) outp.Add(new Signal("rating", Label: rating, Deciding: true, Category: SourceOrigin.Own, Origin: SourceOrigin.Own));

@@ -14,7 +14,7 @@ public sealed class ProposeUseCase(PilotPorts ports)
         var l = await Loader.LoadAsync(ports, ct);
         var i = l.Input;
         var plan = Selection.Propose(i, l.CloudModels);
-        var cmp = Explanation.Compare(i.UseCases, plan, i.Active, i.Gallery, i.Installed, i.Tier, l.Configs);
+        var cmp = Explanation.Compare(i.UseCases, plan, i.Active, i.Gallery, i.Installed, i.Tier, l.Configs, i.W.Ranking.SwitchMargin);
         var verdicts = Ratings.For(i.Ratings, i.UseCases);
         CandidateData? Cand(Candidate? c, string role)
         {
@@ -65,8 +65,8 @@ public sealed class StatusUseCase(PilotPorts ports, string version)
 {
     public async Task<HealthData> ExecuteAsync(CancellationToken ct = default)
     {
-        var catalog = Loader.Status(await ports.Catalog.ReadAsync(ct));
-        var snap = await ports.Store.LoadSnapshotAsync(ct);
-        return new HealthData("ok", version, catalog, Loader.Summary(snap, Loader.Book(snap)), ports.Host.Configured);
+        var catalog = Loader.Status(await SourceReader.CatalogAsync(ports, ct));
+        var snap = Loader.Current(await ports.Store.LoadSnapshotAsync(ct), ports.Sources);
+        return new HealthData("ok", version, catalog, Loader.Summary(snap, Loader.Book(snap, ports.Weights)), ports.Host.Configured);
     }
 }
