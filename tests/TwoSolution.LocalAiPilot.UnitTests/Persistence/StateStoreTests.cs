@@ -154,6 +154,39 @@ public sealed class FileImportTests : IDisposable
         new DatabaseOptions { Provider = "postgres" }.Validate().ShouldNotBeEmpty();
         new DatabaseOptions { Provider = "mysql" }.Validate().ShouldNotBeEmpty();
     }
+
+    [Fact]
+    public void TheDefaultConnectionIsAbsoluteAndCreatable()
+    {
+        // a bare relative "Data Source=" makes the migration fail with "unable to open database file" when
+        // the working directory is not the data folder; Microsoft.Data.Sqlite 10 rejects "Directory=", so the
+        // workaround is the absolute path plus Mode=ReadWriteCreate
+        var o = new DatabaseOptions();
+        var cs = o.Connection(dir);
+        cs.ShouldStartWith($"Data Source={Path.GetFullPath(Path.Combine(dir, "local-ai-pilot.db"))}");
+        cs.ShouldContain("Mode=ReadWriteCreate");
+        // a configured connection string is used as it is
+        var configured = "Data Source=custom.db";
+        new DatabaseOptions { ConnectionString = configured }.Connection(dir).ShouldBe(configured);
+    }
+
+    [Fact]
+    public async Task MigrationSucceedsWhenTheWorkingDirectoryIsNotTheDataFolder()
+    {
+        // the failure of 25.12.2026 on the service host: Migrate() against the default connection built from
+        // a data folder while the current directory is somewhere else. The old connection string ("Data
+        // Source=<dir>/local-ai-pilot.db", relative when dir is) threw SqliteException 14 here.
+        var original = Directory.GetCurrentDirectory();
+        try
+        {
+            Directory.SetCurrentDirectory(Path.GetPathRoot(original)!);
+            var store = Adapters.Store(new DataOptions { Dir = dir });
+            await store.SaveStateAsync(StateStoreContract.State(4), Ct);
+            (await store.LoadStateAsync(Ct))!.Applied!.Main.ShouldBe("main-4");
+            File.Exists(Path.Combine(dir, "local-ai-pilot.db")).ShouldBeTrue();
+        }
+        finally { Directory.SetCurrentDirectory(original); }
+    }
 }
 
 /// <summary>The same contract on a real PostgreSQL (Testcontainers); skipped when no Docker is available, always run in CI.</summary>
