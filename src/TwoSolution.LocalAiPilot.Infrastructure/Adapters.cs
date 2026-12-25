@@ -18,7 +18,15 @@ public static class Adapters
     public static IHostActions HostActions(HostActionsOptions opt, string? serviceKey, HttpMessageHandler? handler = null)
         => new HostActionsClient(opt, serviceKey, handler);
 
-    public static IStateStore Store(DataOptions opt) => new FileStateStore(opt.Dir);
+    /// <summary>The state store on EF Core (ADR 0011): SQLite in the data folder by default, PostgreSQL when configured;
+    /// migrated and the JSON files of the earlier file store imported on first use.</summary>
+    public static IStateStore Store(DataOptions opt, DatabaseOptions? db = null, ILogger? log = null)
+    {
+        db ??= new DatabaseOptions();
+        if (db.Provider == DatabaseOptions.Sqlite && string.IsNullOrWhiteSpace(db.ConnectionString)) Directory.CreateDirectory(opt.Dir);
+        return new Persistence.EfStateStore(Persistence.EfStateStore.Options(db.Provider, db.Connection(opt.Dir)), db.Provider,
+                                            db.ImportFiles ? opt.Dir : null, log);
+    }
 
     /// <summary>The source registry: current options on every use (reload without restart), built-in connectors plus
     /// the registered extra connectors, external Source Protocol v1 sources by Url.</summary>

@@ -15,5 +15,6 @@ Context (including the existing software that was checked) · Decision · Conseq
 | [0008](0008-license-and-name.md) | Apache-2.0, NOTICE, the name LocalAiPilot | accepted 2026-12-25 |
 | [0009](0009-scenario-comparison.md) | Scenario comparison against real sources | accepted 2026-12-25 |
 | [0010](0010-logging.md) | Structured logging (Serilog, correlation ids, no secrets) | accepted 2026-12-25 |
+| [0011](0011-persistence-ef-core.md) | Persistence on EF Core (SQLite or PostgreSQL) | accepted 2026-12-25 |
 | [0012](0012-consensus-check.md) | Cross-source consensus check | accepted 2026-12-25 |
 | [0013](0013-architecture-aware-fit-and-speed.md) | Architecture-aware fit and speed | accepted 2026-12-25 |

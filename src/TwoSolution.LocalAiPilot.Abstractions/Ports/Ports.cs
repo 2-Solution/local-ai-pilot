@@ -103,6 +103,15 @@ public interface IStateStore
     Task SaveFindingsAsync(FindingsData findings, CancellationToken ct = default);
 }
 
+/// <summary>The state store's health for the readiness check: the provider and whether the database answers.</summary>
+public interface IStoreHealth
+{
+    string Provider { get; }
+    bool Ready { get; }
+    Task<bool> CanConnectAsync(CancellationToken ct = default);
+    Task InitializeAsync(CancellationToken ct = default);
+}
+
 public interface IClock
 {
     DateTimeOffset UtcNow { get; }

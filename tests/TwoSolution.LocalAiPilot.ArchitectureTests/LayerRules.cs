@@ -80,6 +80,19 @@ public sealed class LayerRules
         Types().That().Are(ApplicationLayer).Should().NotDependOnAny(LoggingFrameworks).HasNoViolations(Arch).ShouldBeFalse();
     }
 
+    /// <summary>Persistence (ADR 0011): only Infrastructure talks to the database through EF Core; Domain, Abstractions
+    /// and Application see the IStateStore port only.</summary>
+    static readonly IObjectProvider<IType> DatabaseFrameworks = Types(true).That()
+        .HaveFullNameMatching(@"^(Microsoft\.EntityFrameworkCore|Microsoft\.Data\.Sqlite|Npgsql)").As("database frameworks");
+
+    [Fact]
+    public void OnlyInfrastructureKnowsTheDatabase()
+        => Types().That().Are(DomainLayer).Or().Are(AbstractionsLayer).Or().Are(ApplicationLayer).Should().NotDependOnAny(DatabaseFrameworks).Check(Arch);
+
+    [Fact]
+    public void TheDatabaseRuleSelectsRealTypes()
+        => Types().That().Are(InfrastructureLayer).Should().NotDependOnAny(DatabaseFrameworks).HasNoViolations(Arch).ShouldBeFalse();
+
     [Fact]
     public void HostHasARealStartupWithConfigureServicesAndConfigure()
     {

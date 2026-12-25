@@ -46,13 +46,16 @@ public sealed class Startup(IConfiguration configuration)
             return Adapters.Sources(() => sources.Value, () => data.CurrentValue.Dir, sp.GetRequiredService<IInferenceSystem>(), inf,
                                     sp.GetServices<ISourceConnectorFactory>(), Outbound.Handler(sp, Outbound.Sources));
         });
+        services.AddSingleton(sp => Adapters.Store(sp.GetRequiredService<IOptions<DataOptions>>().Value, sp.GetRequiredService<IOptions<DatabaseOptions>>().Value,
+                                                   sp.GetRequiredService<ILoggerFactory>().CreateLogger("TwoSolution.LocalAiPilot.Infrastructure.Persistence")));
+        services.AddSingleton(sp => (IStoreHealth)sp.GetRequiredService<IStateStore>());
         services.AddSingleton(sp =>
         {
             var host = sp.GetRequiredService<IOptions<HostActionsOptions>>().Value;
             var api = sp.GetRequiredService<IOptions<ApiOptions>>().Value;
             var weights = sp.GetRequiredService<Current<WeightsSettings>>();
             return new PilotPorts(sp.GetRequiredService<IInferenceSystem>(), Adapters.HostActions(host, api.Key, Outbound.Handler(sp, Outbound.HostActions)),
-                                  Adapters.Store(sp.GetRequiredService<IOptions<DataOptions>>().Value), sp.GetRequiredService<ISourceRegistry>(),
+                                  sp.GetRequiredService<IStateStore>(), sp.GetRequiredService<ISourceRegistry>(),
                                   Adapters.Clock(), Adapters.Ids(), () => weights.Value);
         });
         services.AddSingleton(sp => new StatusUseCase(sp.GetRequiredService<PilotPorts>(), Version));
@@ -122,9 +125,9 @@ public sealed class Startup(IConfiguration configuration)
         var sources = sp.GetRequiredService<Current<SourcesOptions>>().Value;
         log.LogInformation(
             "LocalAiPilot {Version} starting: inference {Provider} at {InferenceUrl} (key set: {InferenceKeySet}), host actions {HostActions}, " +
-            "data {DataDir}, sources enabled {Sources}, Swagger {Swagger}, service key set: {ServiceKeySet}",
+            "data {DataDir}, database {Database}, sources enabled {Sources}, Swagger {Swagger}, service key set: {ServiceKeySet}",
             Version, inf.Provider, Outbound.SafeUrl(inf.BaseUrl), !string.IsNullOrEmpty(inf.ApiKey), Outbound.SafeUrl(host.BaseUrl), data.Dir,
-            sources.EnabledIds(), swagger, keySet);
+            sp.GetRequiredService<IOptions<DatabaseOptions>>().Value.Provider, sources.EnabledIds(), swagger, keySet);
         if (!keySet) log.LogWarning("No service key (LOCAL_AI_PILOT_API_KEY / Api:Key) is set: every /api and /sources request is refused");
     }
 

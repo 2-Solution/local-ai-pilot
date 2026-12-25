@@ -83,3 +83,32 @@ public sealed class DataOptions
     /// <summary>The override table (catalog name -> benchmark model); default: overrides.json in Dir, else the bundled one.</summary>
     public string? OverridesFile { get; set; }
 }
+
+/// <summary>The database (section `Database`, ADR 0011): `sqlite` (default; a file in Data:Dir unless ConnectionString
+/// is set) or `postgres` (ConnectionString, or ConnectionStringFile for a secret file; never logged).</summary>
+public sealed class DatabaseOptions
+{
+    public const string Sqlite = "sqlite", Postgres = "postgres";
+    public string Provider { get; set; } = Sqlite;
+    public string? ConnectionString { get; set; }
+    public string? ConnectionStringFile { get; set; }
+    /// <summary>Import the JSON files of the file store from Data:Dir once (default on).</summary>
+    public bool ImportFiles { get; set; } = true;
+
+    public IReadOnlyList<string> Validate()
+    {
+        var e = new List<string>();
+        if (Provider is not (Sqlite or Postgres)) e.Add("Database:Provider must be sqlite or postgres");
+        if (Provider == Postgres && string.IsNullOrWhiteSpace(ConnectionString) && string.IsNullOrWhiteSpace(ConnectionStringFile))
+            e.Add("Database:ConnectionString (or ConnectionStringFile) is required for postgres");
+        return e;
+    }
+
+    /// <summary>The effective connection string; SQLite defaults to local-ai-pilot.db in the data folder.</summary>
+    public string Connection(string dataDir)
+    {
+        if (!string.IsNullOrWhiteSpace(ConnectionString)) return ConnectionString;
+        if (!string.IsNullOrWhiteSpace(ConnectionStringFile)) return File.ReadAllText(ConnectionStringFile).Trim();
+        return $"Data Source={Path.Combine(dataDir, "local-ai-pilot.db")}";
+    }
+}

@@ -31,6 +31,7 @@ It has an HTTP API (with Swagger UI) and no user interface of its own.
 - [Write your own source](#write-your-own-source)
 - [Works with LocalAI](#works-with-localai)
 - [Configuration](#configuration)
+- [Storage](#storage)
 - [Logging](#logging)
 - [Weighting](#weighting)
 - [Data sources and licenses](#data-sources-and-licenses)
@@ -394,7 +395,9 @@ The short `appsettings.json`:
   200000000, `DefaultRefresh` 7.00:00:00 ·
   `HostActions:BaseUrl` null, `Key` null (default: the service key), `TimeoutSeconds` 200 (the machine actions of the
   caller: machine, active models, run statistics, set default / fallback, placement) ·
-  `Chain:Name` claude-cloud-routed, `TemplateFile` null · `Data:Dir` /data · `Swagger:Enabled` true.
+  `Chain:Name` claude-cloud-routed, `TemplateFile` null · `Data:Dir` /data · `Swagger:Enabled` true ·
+  `Database:Provider` sqlite, `ConnectionString` null, `ConnectionStringFile` null, `ImportFiles` true (see
+  [Storage](#storage)).
 - **Environment variables** use `__` for `:` — `Inference__BaseUrl`, `Sources__epoch__Enabled=false`,
   `Weights__Ranking__SwitchMargin=15`.
 - **Overlay folder**: every `*.json` in `SourceSettings:OverlayDir` is merged over appsettings (by key, so by source id)
@@ -402,6 +405,18 @@ The short `appsettings.json`:
   appsettings.{Environment}.json < overlay folder < environment variables < command line.
 - Invalid settings are refused with their path (`Sources:my-lab: ... needs a Url`); after a reload the last valid
   configuration stays and the error shows in `GET /api/v1/sources`.
+
+## Storage
+
+State, history, ratings, the pending switch, source snapshots, source status and the daily checks live in a database
+through Entity Framework Core ([ADR 0011](docs/adr/0011-persistence-ef-core.md)):
+
+- **SQLite** (default): `local-ai-pilot.db` in `Data:Dir`, nothing to set up.
+- **PostgreSQL**: `Database__Provider=postgres` and `Database__ConnectionStringFile=/run/secrets/local-ai-pilot-db`
+  (or `Database__ConnectionString`); snapshots and findings are stored as `jsonb`.
+
+Migrations run at start. The JSON files of earlier versions (`state.json`, `snapshot.json`, `metadata.json`,
+`findings.json`) are imported once and renamed to `*.imported`. The last 5 snapshots and 30 daily checks are kept.
 
 ## Logging
 
@@ -598,8 +613,10 @@ how [llama.cpp](https://github.com/ggml-org/llama.cpp) and [vLLM](https://github
 
 **Libraries** — ASP.NET Core and .NET 10, [Swashbuckle](https://github.com/domaindrivendev/Swashbuckle.AspNetCore)
 Swagger UI, [Serilog](https://serilog.net) (Serilog.AspNetCore),
+[Entity Framework Core](https://learn.microsoft.com/ef/core/) with SQLite and [Npgsql](https://www.npgsql.org),
 [Microsoft.Extensions.Http.Resilience](https://learn.microsoft.com/dotnet/core/resilience/http-resilience), [ArchUnitNET](https://github.com/TNG/ArchUnitNET), [xUnit v3](https://xunit.net),
-[Shouldly](https://github.com/shouldly/shouldly), [NSubstitute](https://nsubstitute.github.io).
+[Shouldly](https://github.com/shouldly/shouldly), [NSubstitute](https://nsubstitute.github.io),
+[Testcontainers](https://dotnet.testcontainers.org).
 
 ## License
 

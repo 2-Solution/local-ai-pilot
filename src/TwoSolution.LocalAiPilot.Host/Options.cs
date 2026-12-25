@@ -73,6 +73,7 @@ internal static class OptionsSetup
         Add<ChainOptions>(services, config, "Chain", _ => o => o.Validate());
         Add<HostActionsOptions>(services, config, "HostActions", _ => o => o.Validate());
         Add<DataOptions>(services, config, "Data", _ => _ => []);
+        Add<DatabaseOptions>(services, config, "Database", _ => o => o.Validate());
         Add<SwaggerOptions>(services, config, "Swagger", _ => _ => []);
         Add<ApiOptions>(services, config, "Api", _ => o => o.Validate());
         services.PostConfigure<ApiOptions>(o => o.Key = string.IsNullOrWhiteSpace(o.Key) ? config["LOCAL_AI_PILOT_API_KEY"] : o.Key);
