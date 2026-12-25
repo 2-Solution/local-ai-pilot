@@ -1,12 +1,23 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
-  <!-- ADR 0001: the composition root (Startup.cs), HTTP endpoints and the background loops; calls Application only -->
+  <!-- ADR 0001: the composition root (Startup.cs), HTTP endpoints, OpenAPI/Swagger UI and the background loops; calls Application only -->
   <PropertyGroup>
     <AssemblyName>TwoSolution.LocalAiPilot.Host</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="10.3.1" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../TwoSolution.LocalAiPilot.Abstractions/TwoSolution.LocalAiPilot.Abstractions.csproj" />
     <ProjectReference Include="../TwoSolution.LocalAiPilot.Application/TwoSolution.LocalAiPilot.Application.csproj" />
     <ProjectReference Include="../TwoSolution.LocalAiPilot.Infrastructure/TwoSolution.LocalAiPilot.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the Source Protocol v1 spec, served under /spec -->
+    <Content Include="../../spec/**/*" LinkBase="spec" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Update="appsettings.Weights.example.json" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="TwoSolution.LocalAiPilot.UnitTests" />

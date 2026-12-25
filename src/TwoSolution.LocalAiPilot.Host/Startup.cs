@@ -1,0 +1,105 @@
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Options;
+using TwoSolution.LocalAiPilot.Abstractions.Contracts;
+using TwoSolution.LocalAiPilot.Abstractions.Ports;
+using TwoSolution.LocalAiPilot.Application;
+using TwoSolution.LocalAiPilot.Infrastructure;
+
+namespace TwoSolution.LocalAiPilot.Host;
+
+/// <summary>The composition root: options (validated at start, reloaded on change), adapters behind the ports, the use
+/// cases, the background loops; the HTTP pipeline with the Bearer check, the endpoints (which only call use cases), the
+/// OpenAPI documents and Swagger UI.</summary>
+public sealed class Startup(IConfiguration configuration)
+{
+    public static string Version => typeof(Startup).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
+
+    public void ConfigureServices(IServiceCollection services)
+    {
+        OptionsSetup.AddAll(services, configuration);
+        services.ConfigureHttpJsonOptions(o =>
+        {
+            o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
+            o.SerializerOptions.DictionaryKeyPolicy = null;
+        });
+        services.AddSingleton(sp =>
+        {
+            var inf = sp.GetRequiredService<IOptions<InferenceOptions>>().Value;
+            return Adapters.Inference(inf, sp.GetRequiredService<IOptions<ChainOptions>>().Value);
+        });
+        services.AddSingleton(sp =>
+        {
+            var inf = sp.GetRequiredService<IOptions<InferenceOptions>>().Value;
+            var sources = sp.GetRequiredService<Current<SourcesOptions>>();
+            var data = sp.GetRequiredService<IOptionsMonitor<DataOptions>>();
+            return Adapters.Sources(() => sources.Value, () => data.CurrentValue.Dir, sp.GetRequiredService<IInferenceSystem>(), inf,
+                                    sp.GetServices<ISourceConnectorFactory>());
+        });
+        services.AddSingleton(sp =>
+        {
+            var host = sp.GetRequiredService<IOptions<HostActionsOptions>>().Value;
+            var api = sp.GetRequiredService<IOptions<ApiOptions>>().Value;
+            var weights = sp.GetRequiredService<Current<WeightsSettings>>();
+            return new PilotPorts(sp.GetRequiredService<IInferenceSystem>(), Adapters.HostActions(host, api.Key),
+                                  Adapters.Store(sp.GetRequiredService<IOptions<DataOptions>>().Value), sp.GetRequiredService<ISourceRegistry>(),
+                                  Adapters.Clock(), Adapters.Ids(), () => weights.Value);
+        });
+        services.AddSingleton(sp => new StatusUseCase(sp.GetRequiredService<PilotPorts>(), Version));
+        foreach (var t in new[]
+                 {
+                     typeof(ProposeUseCase), typeof(ListUseCasesUseCase), typeof(StateUseCase), typeof(ApplyUseCase), typeof(CancelUseCase),
+                     typeof(RateUseCase), typeof(ImportStateUseCase), typeof(SwitchRoundUseCase), typeof(ProbeUseCase),
+                     typeof(RefreshBenchmarksUseCase), typeof(CheckUseCase), typeof(ListSourcesUseCase), typeof(ServeSourceUseCase),
+                     typeof(ValidateSourceUseCase), typeof(WeightsUseCase),
+                 })
+            services.AddSingleton(t);
+        services.AddSingleton<SwitchSignal>();
+        services.AddHostedService<SwitchLoop>();
+        services.AddHostedService<RefreshLoop>();
+        OpenApiSetup.Add(services);
+    }
+
+    public void Configure(IApplicationBuilder app)
+    {
+        var key = app.ApplicationServices.GetRequiredService<IOptions<ApiOptions>>().Value.Key ?? "";
+        var swagger = app.ApplicationServices.GetRequiredService<IOptions<SwaggerOptions>>().Value.Enabled;
+        app.Use(async (ctx, next) =>
+        {
+            var p = ctx.Request.Path;
+            if ((p.StartsWithSegments("/api") || p.StartsWithSegments("/sources")) && !Authorized(ctx.Request.Headers.Authorization.ToString(), key))
+            {
+                ctx.Response.StatusCode = 401;
+                ctx.Response.Headers.WWWAuthenticate = "Bearer";
+                await ctx.Response.WriteAsJsonAsync(new { error = "unauthorized", message = "Bearer key missing or wrong" });
+                return;
+            }
+            await next();
+        });
+        var spec = Path.Combine(AppContext.BaseDirectory, "spec");
+        if (Directory.Exists(spec))
+            app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(spec), RequestPath = "/spec", ServeUnknownFileTypes = false,
+                ContentTypeProvider = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider { Mappings = { [".yaml"] = "application/yaml" } } });
+        app.UseRouting();
+        if (swagger) OpenApiSetup.UseSwaggerUi(app);
+        app.UseEndpoints(e =>
+        {
+            e.MapGet("/health", async (StatusUseCase u, CancellationToken ct) => Results.Json(await u.ExecuteAsync(ct)))
+             .WithTags("status").WithSummary("Liveness, version, catalog and snapshot status (no key needed)");
+            Endpoints.Map(e.MapGroup("/api/v1").WithGroupName(OpenApiSetup.ServiceDoc), true);
+            Endpoints.Map(e.MapGroup("/api").ExcludeFromDescription(), false);
+            Endpoints.MapSources(e.MapGroup("/sources").WithGroupName(OpenApiSetup.ProtocolDoc));
+            if (swagger) e.MapOpenApi("/openapi/{documentName}.json");
+        });
+    }
+
+    /// <summary>Constant-time comparison of the Bearer token with the key.</summary>
+    public static bool Authorized(string header, string key)
+    {
+        if (key.Length == 0 || !header.StartsWith("Bearer ", StringComparison.Ordinal)) return false;
+        return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(header[7..].Trim()), Encoding.UTF8.GetBytes(key));
+    }
+}

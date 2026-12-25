@@ -1,0 +1,90 @@
+using Microsoft.Extensions.Options;
+using TwoSolution.LocalAiPilot.Abstractions.Contracts;
+using TwoSolution.LocalAiPilot.Abstractions.Ports;
+using TwoSolution.LocalAiPilot.Application;
+using TwoSolution.LocalAiPilot.Infrastructure;
+
+namespace TwoSolution.LocalAiPilot.Host;
+
+/// <summary>The API key (section `Api`, or env LOCAL_AI_PILOT_API_KEY): every /api and /sources route needs it as
+/// Bearer token. Never logged, never returned.</summary>
+public sealed class ApiOptions
+{
+    public const int MinKeyLength = 16;
+    public string? Key { get; set; }
+
+    public IReadOnlyList<string> Validate()
+        => string.IsNullOrWhiteSpace(Key) || Key.Length < MinKeyLength
+            ? [$"Api:Key (or LOCAL_AI_PILOT_API_KEY) is required and needs at least {MinKeyLength} characters"]
+            : [];
+}
+
+/// <summary>Swagger UI at /swagger and the OpenAPI documents at /openapi/{name}.json (section `Swagger`).</summary>
+public sealed class SwaggerOptions
+{
+    public bool Enabled { get; set; } = true;
+}
+
+/// <summary>Validates an options class through its own Validate() (the messages never carry a secret).</summary>
+public sealed class OptionsValidator<T>(Func<T, IReadOnlyList<string>> validate) : IValidateOptions<T> where T : class
+{
+    public ValidateOptionsResult Validate(string? name, T options)
+    {
+        var errors = validate(options);
+        return errors.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(errors);
+    }
+}
+
+/// <summary>The current value of a reloadable option; a reload that fails validation keeps the last valid value.</summary>
+public sealed class Current<T>(IOptionsMonitor<T> monitor) where T : class
+{
+    T? last;
+
+    public T Value
+    {
+        get
+        {
+            try { return last = monitor.CurrentValue; }
+            catch (OptionsValidationException) when (last is not null) { return last; }
+        }
+    }
+}
+
+internal static class OptionsSetup
+{
+    static void Add<T>(IServiceCollection services, IConfiguration config, string section, Func<IServiceProvider, Func<T, IReadOnlyList<string>>> validate) where T : class
+    {
+        services.AddOptions<T>().Bind(config.GetSection(section)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<T>>(sp => new OptionsValidator<T>(validate(sp)));
+    }
+
+    public static void AddAll(IServiceCollection services, IConfiguration config)
+    {
+        Add<InferenceOptions>(services, config, "Inference", _ => o => o.Validate());
+        Add<ChainOptions>(services, config, "Chain", _ => o => o.Validate());
+        Add<HostActionsOptions>(services, config, "HostActions", _ => o => o.Validate());
+        Add<DataOptions>(services, config, "Data", _ => _ => []);
+        Add<SwaggerOptions>(services, config, "Swagger", _ => _ => []);
+        Add<ApiOptions>(services, config, "Api", _ => o => o.Validate());
+        services.PostConfigure<ApiOptions>(o => o.Key = string.IsNullOrWhiteSpace(o.Key) ? config["LOCAL_AI_PILOT_API_KEY"] : o.Key);
+        // Sources: a dictionary keyed by id (section Sources) plus the limits (section SourceSettings)
+        services.AddOptions<SourcesOptions>()
+            .Configure(o => { config.GetSection("SourceSettings").Bind(o); config.GetSection("Sources").Bind(o.Items); })
+            .ValidateOnStart();
+        services.AddSingleton<IOptionsChangeTokenSource<SourcesOptions>>(new ConfigurationChangeTokenSource<SourcesOptions>(config));
+        services.AddSingleton<IValidateOptions<SourcesOptions>>(sp => new OptionsValidator<SourcesOptions>(
+            o => o.Validate([.. Adapters.BuiltInSourceIds, .. sp.GetServices<ISourceConnectorFactory>().Select(f => f.Id)])));
+        // Weights (optional; defaults in code) plus the gallery tag table (section Capabilities:Tags)
+        services.AddOptions<WeightsSettings>()
+            .Configure(o =>
+            {
+                config.GetSection("Weights").Bind(o);
+                var tags = config.GetSection("Capabilities:Tags");
+                if (tags.Exists()) { o.Tags ??= []; tags.Bind(o.Tags); }
+            })
+            .ValidateOnStart();
+        services.AddSingleton<IOptionsChangeTokenSource<WeightsSettings>>(new ConfigurationChangeTokenSource<WeightsSettings>(config));
+        services.AddSingleton<IValidateOptions<WeightsSettings>>(new OptionsValidator<WeightsSettings>(WeightsUseCase.Validate));
+        services.AddSingleton(typeof(Current<>));
+    }
+}

@@ -1,5 +1,5 @@
 <Project>
-  <!-- LocalAiPilot (ADR 0001): every project of the solution. No NuGet packages: only the .NET 10 shared frameworks. -->
+  <!-- LocalAiPilot (ADR 0001): every project of the solution. Only the .NET 10 shared frameworks; the Host alone adds the OpenAPI/Swagger UI packages. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
