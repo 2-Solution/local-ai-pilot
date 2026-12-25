@@ -42,6 +42,10 @@ LocalAiPilot использует LocalAI как сервер инференса
 
 Не связан с проектом LocalAI; LocalAI и его логотип принадлежат их владельцам.
 
+## Предшествующие работы и благодарности
+
+Идеи из whichllm, llmfit, llmrank и localllm-advisor; данные Epoch AI, LMArena, BFCL и Hugging Face Hub; схема Every Eval Ever; LocalAI, llama.cpp и vLLM. Подробнее: [README › Prior art & acknowledgements](../../README.md#prior-art--acknowledgements)
+
 ---
 
 [Полная документация (на английском)](../../README.md) · [Исходный код на GitHub](https://github.com/2-Solution/local-ai-pilot) · Apache-2.0

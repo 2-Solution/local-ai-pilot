@@ -42,6 +42,10 @@ LocalAiPilot 使用 LocalAI 作为推理服务器：模型库（/models/availabl
 
 与 LocalAI 项目无关联；LocalAI 及其标志归其所有者所有。
 
+## 前人工作与致谢
+
+借鉴了 whichllm、llmfit、llmrank 和 localllm-advisor 的思路；数据来自 Epoch AI、LMArena、BFCL 和 Hugging Face Hub；采用 Every Eval Ever 模式；基于 LocalAI、llama.cpp 和 vLLM。详情： [README › Prior art & acknowledgements](../../README.md#prior-art--acknowledgements)
+
 ---
 
 [完整文档（英文）](../../README.md) · [GitHub 源代码](https://github.com/2-Solution/local-ai-pilot) · Apache-2.0

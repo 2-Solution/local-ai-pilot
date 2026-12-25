@@ -42,6 +42,10 @@ LocalAiPilot nutzt LocalAI als Inferenz-Server: Die Galerie (/models/available) 
 
 Nicht mit dem LocalAI-Projekt verbunden; LocalAI und sein Logo gehören ihren Inhabern.
 
+## Vorarbeiten & Danksagung
+
+Ideen aus whichllm, llmfit, llmrank und localllm-advisor; Daten von Epoch AI, LMArena, BFCL und dem Hugging Face Hub; das Every-Eval-Ever-Schema; LocalAI, llama.cpp und vLLM. Details: [README › Prior art & acknowledgements](../../README.md#prior-art--acknowledgements)
+
 ---
 
 [Vollständige Dokumentation (Englisch)](../../README.md) · [Quellcode auf GitHub](https://github.com/2-Solution/local-ai-pilot) · Apache-2.0

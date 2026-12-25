@@ -42,6 +42,10 @@ LocalAiPilot는 LocalAI를 추론 서버로 사용합니다. 갤러리(/models/a
 
 LocalAI 프로젝트와 관련이 없습니다. LocalAI와 그 로고는 해당 소유자에게 있습니다.
 
+## 선행 작업과 감사의 말
+
+whichllm, llmfit, llmrank, localllm-advisor의 아이디어, Epoch AI·LMArena·BFCL·Hugging Face Hub의 데이터, Every Eval Ever 스키마, LocalAI·llama.cpp·vLLM을 활용합니다. 자세히: [README › Prior art & acknowledgements](../../README.md#prior-art--acknowledgements)
+
 ---
 
 [전체 문서(영어)](../../README.md) · [GitHub 소스 코드](https://github.com/2-Solution/local-ai-pilot) · Apache-2.0

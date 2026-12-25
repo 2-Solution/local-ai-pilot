@@ -31,6 +31,7 @@ It has an HTTP API (with Swagger UI) and no user interface of its own.
 - [Works with LocalAI](#works-with-localai)
 - [Configuration](#configuration)
 - [Weighting](#weighting)
+- [Prior art & acknowledgements](#prior-art--acknowledgements)
 - [Data sources and licenses](#data-sources-and-licenses)
 - [Used in the 2Solution AI Platform Center](#used-in-the-2solution-ai-platform-center)
 - [Development](#development)
@@ -399,6 +400,45 @@ restart, shown by `GET /api/v1/settings/weights`, every default listed in
 - `Capabilities:Tags` — the LocalAI tag → ability table (`"law": "reasoning,long"` adds a tag, `"coding": ""` removes one).
 
 Each signal in a proposal shows the weights that applied to it (`use_case_weight`, `source_weight`, `weight`).
+
+## Prior art & acknowledgements
+
+LocalAiPilot stands on other people's work. What we used or adopted, and what we only looked at:
+
+**Projects and ideas**
+
+- [whichllm](https://github.com/Andyyyy64/whichllm) (MIT) — evidence tiers for benchmark lookups (direct, base model,
+  variant, same line) and the lineage lookup through Hugging Face `base_model`; its name table `aa_names.json` is
+  bundled with attribution. Its scraped values and its quantization table were not used.
+- [llmfit](https://github.com/AlexsJones/llmfit) (MIT) — memory fit bands, the KV cache from the architecture, the
+  tool-call probe through the real runtime (ideas, no code).
+- llmrank (MIT) — data hygiene: a source URL and an update date on every score.
+- [localllm-advisor](https://github.com/localllm-advisor/localllm-advisor) (MIT) — the √coverage damping of a score
+  whose benchmarks are partly missing.
+- [aws-samples/fm-leaderboarder](https://github.com/aws-samples/fm-leaderboarder) (Apache-2.0) — the idea of an own
+  per-use-case evaluation; considered, not built (own run statistics and ratings take its place).
+- [RouteLLM](https://github.com/lm-sys/RouteLLM), Not Diamond RoRF and
+  [vLLM Semantic Router](https://github.com/vllm-project/semantic-router) — per-request routing; related, deliberately
+  out of scope (LocalAiPilot chooses which models run, not where one request goes).
+
+**Standards**
+
+- [Every Eval Ever](https://github.com/evaleval/every_eval_ever) (EvalEval Coalition, MIT) — the evaluation record
+  schema of the Source Protocol's `results` document (bundled in `spec/schemas/eee`).
+- Hugging Face model cards and `config.json` — lineage, release dates and the architecture (attention, experts).
+- [OpenAPI 3.1](https://spec.openapis.org/oas/v3.1.0) — the service API and the Source Protocol.
+
+**Data sources** — see the table below: Epoch AI Benchmarking Hub and LMArena (CC BY 4.0), BFCL (Apache-2.0), the
+Hugging Face Hub API, the LocalAI gallery; Artificial Analysis only if you enable it (its terms). There are no built-in
+legal or medical leaderboards.
+
+**Platform** — [LocalAI](https://github.com/mudler/LocalAI) as the inference server; the memory and speed rules follow
+how [llama.cpp](https://github.com/ggml-org/llama.cpp) and [vLLM](https://github.com/vllm-project/vllm) load models
+(KV cache, sliding window, MoE expert offload).
+
+**Libraries** — ASP.NET Core and .NET 10, [Swashbuckle](https://github.com/domaindrivendev/Swashbuckle.AspNetCore)
+Swagger UI, [ArchUnitNET](https://github.com/TNG/ArchUnitNET), [xUnit v3](https://xunit.net),
+[Shouldly](https://github.com/shouldly/shouldly), [NSubstitute](https://nsubstitute.github.io).
 
 ## Data sources and licenses
 

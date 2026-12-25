@@ -18,7 +18,8 @@ Existing software checked (read-only, 25.12.2026):
   Adopted as ideas (bands ≤60/85/98 %, KV formula, probe ok/flaky/broken).
 - **llmrank** (MIT): a source URL and an update date on every score. Adopted as the rule that every external value
   carries link, date and scale version.
-- **localllm-advisor**, **fm-leaderboarder** (archived): nothing beyond the above.
+- **localllm-advisor** (MIT): the √coverage damping for partly missing benchmarks. **fm-leaderboarder** (archived,
+  Apache-2.0): an own per-use-case evaluation; considered, not built.
 
 None of them has a catalog of the runtime that installs the models, a switch with fallback, keep-or-switch
 hysteresis, ratings or domain use cases; those stay ours.

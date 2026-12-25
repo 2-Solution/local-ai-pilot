@@ -76,6 +76,10 @@ def readme(lang):
 
 {t['affiliation']}
 
+## {t['prior_title']}
+
+{t['prior']} [README › Prior art & acknowledgements](../../README.md#prior-art--acknowledgements)
+
 ---
 
 [{t['details']}](../../README.md) · [{t['source']}]({REPO}) · Apache-2.0

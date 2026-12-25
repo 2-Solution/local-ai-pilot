@@ -42,6 +42,10 @@ LocalAiPilot gebruikt LocalAI als inferentieserver: de galerij (/models/availabl
 
 Niet verbonden aan het LocalAI-project; LocalAI en het logo zijn eigendom van hun eigenaars.
 
+## Eerder werk en dankwoord
+
+Ideeën uit whichllm, llmfit, llmrank en localllm-advisor; data van Epoch AI, LMArena, BFCL en de Hugging Face Hub; het Every Eval Ever-schema; LocalAI, llama.cpp en vLLM. Details: [README › Prior art & acknowledgements](../../README.md#prior-art--acknowledgements)
+
 ---
 
 [Volledige documentatie (Engels)](../../README.md) · [Broncode op GitHub](https://github.com/2-Solution/local-ai-pilot) · Apache-2.0

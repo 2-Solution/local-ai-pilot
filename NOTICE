@@ -37,5 +37,6 @@ Data fetched at run time or contained in test fixtures (each value is attributed
 - Hugging Face Hub model metadata (https://huggingface.co), under each repository's terms.
 
 Concepts (ideas only, no code copied) adopted from whichllm (evidence tiers, lineage lookup), llmfit (fit bands,
-tool-call probe, quantization table) and llmrank (source URL and date per score), all MIT licensed. Details in
-docs/adr/0002-selection-and-scoring.md.
+tool-call probe, quantization table), llmrank (source URL and date per score) and localllm-advisor (square-root
+coverage damping), all MIT licensed. Details in docs/adr/0002-selection-and-scoring.md and the README section
+"Prior art & acknowledgements".

@@ -42,6 +42,10 @@ LocalAiPilot usa LocalAI como servidor de inferencia: la galería (/models/avail
 
 Sin relación con el proyecto LocalAI; LocalAI y su logotipo pertenecen a sus propietarios.
 
+## Trabajos previos y agradecimientos
+
+Ideas de whichllm, llmfit, llmrank y localllm-advisor; datos de Epoch AI, LMArena, BFCL y Hugging Face Hub; el esquema Every Eval Ever; LocalAI, llama.cpp y vLLM. Detalles: [README › Prior art & acknowledgements](../../README.md#prior-art--acknowledgements)
+
 ---
 
 [Documentación completa (inglés)](../../README.md) · [Código fuente en GitHub](https://github.com/2-Solution/local-ai-pilot) · Apache-2.0

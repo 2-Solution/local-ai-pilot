@@ -42,6 +42,10 @@ LocalAiPilot は推論サーバーとして LocalAI を使用します。ギャ�
 
 LocalAI プロジェクトとは提携していません。LocalAI とそのロゴは各所有者に帰属します。
 
+## 先行事例と謝辞
+
+whichllm、llmfit、llmrank、localllm-advisor のアイデア、Epoch AI・LMArena・BFCL・Hugging Face Hub のデータ、Every Eval Ever スキーマ、LocalAI・llama.cpp・vLLM を利用しています。詳細： [README › Prior art & acknowledgements](../../README.md#prior-art--acknowledgements)
+
 ---
 
 [詳細なドキュメント（英語）](../../README.md) · [GitHub のソースコード](https://github.com/2-Solution/local-ai-pilot) · Apache-2.0

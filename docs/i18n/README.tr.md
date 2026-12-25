@@ -42,6 +42,10 @@ LocalAiPilot çıkarım sunucusu olarak LocalAI kullanır: galeri (/models/avail
 
 LocalAI projesiyle bağlantılı değildir; LocalAI ve logosu sahiplerine aittir.
 
+## Önceki çalışmalar ve teşekkürler
+
+whichllm, llmfit, llmrank ve localllm-advisor'dan fikirler; Epoch AI, LMArena, BFCL ve Hugging Face Hub verileri; Every Eval Ever şeması; LocalAI, llama.cpp ve vLLM. Ayrıntılar: [README › Prior art & acknowledgements](../../README.md#prior-art--acknowledgements)
+
 ---
 
 [Tam dokümantasyon (İngilizce)](../../README.md) · [GitHub'da kaynak kodu](https://github.com/2-Solution/local-ai-pilot) · Apache-2.0
