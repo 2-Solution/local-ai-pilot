@@ -30,9 +30,11 @@ public static class Fx
 
     public static Plan Plan(IReadOnlyList<string> cats, IReadOnlyList<GalleryModel> gallery, IReadOnlyList<GalleryModel> installed, MachineTier t,
                             ActiveSetup? active = null, IReadOnlyList<string>? onDisk = null, IReadOnlyList<Rating>? ratings = null,
-                            BenchmarkBook? book = null, RuntimeSettings? settings = null, Weights? weights = null, IReadOnlyDictionary<string, string>? probes = null)
+                            BenchmarkBook? book = null, RuntimeSettings? settings = null, Weights? weights = null, IReadOnlyDictionary<string, string>? probes = null,
+                            int? proposals = null)
         => Selection.Propose(new PlanInput(cats, gallery, installed, t, OnDisk: onDisk, Active: active, Ratings: ratings, Book: book,
-                                           Settings: settings, Weights: weights, Today: "2026-12-25", ToolProbes: probes));
+                                           Settings: settings, Weights: weights, Today: "2026-12-25", ToolProbes: probes)
+                             { Proposals = proposals });
 
     public static IReadOnlyList<string> Names(IEnumerable<Candidate> cs) => [.. cs.Select(c => c.Name)];
 

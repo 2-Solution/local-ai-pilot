@@ -506,7 +506,10 @@ restart, shown by `GET /api/v1/settings/weights`, every default listed in
   close calls: `CloseCallMargin` 3, `MaxVariants` 3, `CloseCallSpeedRatio` 1.5, `CloseCallComfortTokPerSec` 20,
   `CloseCallQualityGap` 10, `CloseCallSizeRatio` 1.5; `MinSpeedVsLessRamPercent` 50 (a candidate using RAM must reach
   this share of the speed of the best candidate needing less RAM, else it is dropped as
-  `slower_than_less_ram_alternative` and listed in `plan.filtered`; per request `min_speed_vs_less_ram_percent`).
+  `slower_than_less_ram_alternative` and listed in `plan.filtered`; per request `min_speed_vs_less_ram_percent`);
+  ranked proposals ([ADR 0018](docs/adr/0018-ranked-proposals.md)): `FallbackQualityGap` 0 (a fallback must beat the
+  main model on quality by this much, else it is dropped as `fallback_not_better_than_main`; per request `proposals`
+  asks for ranked alternatives of the main model, 1-10, always on from 2).
 - `Anchors` (eci, lmarena_overall, aa_intelligence_index) and `FrozenCaps` (lmarena 82, bfcl 78).
 - `Consensus` — the cross-source consensus check ([ADR 0012](docs/adr/0012-consensus-check.md)). A value counts as an
   error of its source only when it is **fundamentally wrong, not merely different**: at least `MinSources` (3) other

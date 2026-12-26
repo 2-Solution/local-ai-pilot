@@ -69,6 +69,8 @@ public sealed record PlanInput(
     public ResourceLimits? Limits { get; init; }
     /// <summary>The expected parallel requests (ADR 0017); 1 = single stream.</summary>
     public int Concurrency { get; init; } = 1;
+    /// <summary>How many ranked proposals the caller asks for (ADR 0018, 1-10); null or 1: variants only on a close call.</summary>
+    public int? Proposals { get; init; }
     /// <summary>The machine within the limits, for the placement.</summary>
     public MachineTier EffectiveTier => Tier.Within(Limits).For(Placement);
 }
@@ -257,8 +259,10 @@ public static class Selection
 
     /// <summary>The fallback model: larger than the main model, may take GPU plus RAM, known active parameters, shows
     /// an ability, a context of at least 64k (loaded with the agent workload's context), at least 5 tok/s, tool calls
-    /// not broken (probe). With benchmark data on both sides it must score higher than the main model. The running one
-    /// stays without a clear gain.</summary>
+    /// not broken (probe). It must beat the main model on quality - by at least Weights:Ranking:FallbackQualityGap
+    /// (default 0: strictly better), even when that makes it slower (operator decision 26.12.2026, ADR 0018) - unless
+    /// it is the running fallback. With benchmark data on both sides it must also score higher than the main model
+    /// (ADR 0009). The running one stays without a clear gain.</summary>
     public static (Candidate? Chosen, bool EstimateOnlyKept) FallbackOf(IReadOnlyList<string> cats, IReadOnlyList<GalleryModel> installed, MachineTier t, string? main,
         ScoringContext? ctx = null, IReadOnlyList<string>? exclude = null, IReadOnlyList<GalleryModel>? gallery = null, double mainGb = 0,
         double mainParams = 0, string? active = null, double mainRamGb = 0, IReadOnlyList<string>? avoid = null, double? margin = null,
@@ -334,6 +338,19 @@ public static class Selection
             // both sides it must also be the stronger model (scenario comparison, ADR 0009)
             if (mainCandidate is not null && (Dominates(mainCandidate, cand)
                 || (!mainCandidate.Score.EstimateOnly && !cand.Score.EstimateOnly && cand.Strength <= mainCandidate.Strength))) continue;
+            // the fallback must beat the main model on quality, even when that makes it slower (ADR 0018); the
+            // running fallback stays judged by keep-or-switch - but only while nothing measures it to be weaker:
+            // with benchmark data on both sides the measured quality decides (ADR 0009)
+            var measured = mainCandidate is not null && !mainCandidate.Score.EstimateOnly && !cand.Score.EstimateOnly;
+            if (mainCandidate is not null && (!trusted || measured)
+                && Variants.Quality(cand) < Variants.Quality(mainCandidate) + rk.FallbackQualityGap)
+            {
+                dropped?.Add(Coded.Of("fallback_not_better_than_main", ("model", cand.Name),
+                                      ("from", Math.Round(Variants.Quality(mainCandidate), 1, MidpointRounding.ToEven)),
+                                      ("to", Math.Round(Variants.Quality(cand), 1, MidpointRounding.ToEven)),
+                                      ("gap", rk.FallbackQualityGap)));
+                continue;
+            }
             cands.Add(cand);
         }
         cands = SpeedFloor(cands, t, rk.MinSpeedVsLessRamPercent, active, dropped, "fallback");
@@ -423,8 +440,8 @@ public static class Selection
         // a restriction never relaxes silently: when nothing fits, the reason says which one (ADR 0016)
         if (main is null && i.Placement != PlacementMode.Auto) notes.Add("no_candidate_for_placement");
         else if (main is null && Limited(i.Tier, i.Limits)) notes.Add("no_candidate_within_limits");
-        var variants = Variants.Of(main, cands, rk);
-        if (variants.Count > 1) notes.Add("close_call");
+        var variants = i.Proposals is >= 2 ? Variants.Ranked(main, cands, rk, i.Proposals.Value) : Variants.Of(main, cands, rk);
+        if (variants.Count > 1) notes.Add(i.Proposals is { } np && np >= 2 ? "ranked_options" : "close_call");
         if (dropped.Any(c => c.Code == "no_candidate_for_concurrency")) notes.Add("no_candidate_for_concurrency");
         var mainGb = main?.SizeGb ?? 0;
         if (main is not null) main = main with { Placement = main.Placement ?? Memory.Place(mainGb > 0 ? mainGb : null, t) };
@@ -435,6 +452,7 @@ public static class Selection
                                          rk.SwitchMargin + (v["fallback"].IsGood(active.Fallback) ? rk.GoodMargin : 0), cloudModels, main, dropped);
         if (fbEstOnly && !notes.Contains("estimate_only_kept")) notes.Add("estimate_only_kept");
         if (main is not null && fb is null) notes.Add("no_fallback");
+        if (fb is null && dropped.Any(c => c.Code == "fallback_not_better_than_main")) notes.Add("no_better_fallback");
         if (main is not null && !main.Installed) notes.Add("download_needed");
         if (fb is not null && !fb.Installed) notes.Add("fallback_download_needed");
         if (fb is { UnloadsMain: true }) notes.Add("fallback_unloads_main");

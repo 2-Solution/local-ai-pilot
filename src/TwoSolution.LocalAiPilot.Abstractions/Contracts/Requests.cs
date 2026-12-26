@@ -27,9 +27,14 @@ public sealed record ConstraintsRequest(string? Placement = null, double? GpuGb 
     public IReadOnlyDictionary<string, double>? BackendRamOverheadGb { get; init; }
     /// <summary>The configured default (Selection:Concurrency), kept apart from a request's value when merged.</summary>
     public int? DefaultConcurrency { get; init; }
+    /// <summary>How many ranked proposals the caller asks for (1-10, ADR 0018): from 2 on, the plan always carries
+    /// ranked alternatives for the main model - at least one speed-oriented and one quality-oriented option, each with
+    /// its rank and score gap. Null or 1: variants only on a close call (ADR 0016).</summary>
+    public int? Proposals { get; init; }
 
     public bool IsEmpty => Placement is null && GpuGb is null && RamGb is null && Gpus is null && RamBwGbs is null && RamMts is null
-                           && RamChannels is null && CpuMaxRamBwGbs is null && MinSpeedVsLessRamPercent is null && Concurrency is null;
+                           && RamChannels is null && CpuMaxRamBwGbs is null && MinSpeedVsLessRamPercent is null && Concurrency is null
+                           && Proposals is null;
 }
 
 /// <summary>POST /apply: a proposal (by its id, made with the same `constraints`) or a model pair.</summary>

@@ -134,4 +134,7 @@ public sealed class RankingSettings
     /// <summary>A candidate that uses RAM must reach this percentage of the decode speed of the best candidate that needs
     /// less or no RAM, else it is filtered (`slower_than_less_ram_alternative`; default 50, 0 = off).</summary>
     public double? MinSpeedVsLessRamPercent { get; set; }
+    /// <summary>Quality points a fallback must have over the main model (default 0: strictly better), even when that
+    /// makes it slower (ADR 0018; 0 disables nothing - the rule is on by default).</summary>
+    public double? FallbackQualityGap { get; set; }
 }

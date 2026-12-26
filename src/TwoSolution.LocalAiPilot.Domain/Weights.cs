@@ -11,13 +11,16 @@ public sealed record SignalWeights(
 /// <summary>The ranking rules: the margin a challenger needs over what runs, the extra margin over a model rated
 /// "good", the hard speed gate and the speed below which the score is softened; the memory rules of ADR 0016: the
 /// main model may spill into RAM when it stays fast enough, the fallback may unload the main model (at a penalty in
-/// points), and a tight model may load with a smaller context (down to MinContextTokens) and a q8_0 KV cache.</summary>
+/// points), and a tight model may load with a smaller context (down to MinContextTokens) and a q8_0 KV cache; the
+/// fallback quality rule of ADR 0018: a fallback must beat the main model on quality by FallbackQualityGap or more
+/// (default 0: strictly better), even when that makes it slower.</summary>
 public sealed record RankingWeights(double SwitchMargin = 10, double GoodMargin = 10, double MinTokPerSec = 5, double SoftSpeedTokPerSec = 8,
                                     bool MainMayUseRam = true, bool FallbackMayUnloadMain = true, double FallbackUnloadPenalty = 5,
                                     int MinContextTokens = 8192, bool KvCacheQ8 = true,
                                     double CloseCallMargin = 3, int MaxVariants = 3, double CloseCallSpeedRatio = 1.5,
                                     double CloseCallQualityGap = 10, double CloseCallSizeRatio = 1.5, double RamSpillPenalty = 0,
-                                    double CloseCallComfortTokPerSec = 20, double MinSpeedVsLessRamPercent = 50);
+                                    double CloseCallComfortTokPerSec = 20, double MinSpeedVsLessRamPercent = 50,
+                                    double FallbackQualityGap = 0);
 
 /// <summary>Every weight of the scoring, with the defaults in code; the operator overrides single values (section
 /// Weights). Origins: the default trust per source origin. UseCases: per use case the weight per benchmark id
@@ -162,6 +165,7 @@ public sealed record Weights(
         if (r.RamSpillPenalty is < 0 or > 50) e.Add("Weights:Ranking:RamSpillPenalty: must be between 0 and 50");
         if (r.MinSpeedVsLessRamPercent is < 0 or > 100) e.Add("Weights:Ranking:MinSpeedVsLessRamPercent: must be between 0 and 100");
         if (r.CloseCallQualityGap is < 0 or > 50) e.Add("Weights:Ranking:CloseCallQualityGap: must be between 0 and 50");
+        if (r.FallbackQualityGap is < 0 or > 50) e.Add("Weights:Ranking:FallbackQualityGap: must be between 0 and 50");
         if (s.DerivativeDiscount is < 0 or > 0.9) e.Add("Weights:Signals:DerivativeDiscount: must be between 0 and 0.9");
         e.AddRange(Consensus.Validate());
         return e;

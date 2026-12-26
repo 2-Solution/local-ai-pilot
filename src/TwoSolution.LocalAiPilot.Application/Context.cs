@@ -68,6 +68,8 @@ public static class Constraints
             return ("speed_floor_invalid", "min_speed_vs_less_ram_percent must be between 0 and 100");
         if (c.Concurrency is < 1 or > Throughput.MaxConcurrencyCap || (c.ConcurrencyByUseCase?.Values.Any(v => v is < 1 or > Throughput.MaxConcurrencyCap) ?? false))
             return ("concurrency_invalid", $"concurrency must be between 1 and {Throughput.MaxConcurrencyCap}");
+        if (c.Proposals is < 1 or > Variants.MaxProposals)
+            return ("proposals_invalid", $"proposals must be between 1 and {Variants.MaxProposals}");
         if (c.BackendRamOverheadGb?.Any(kv => !BackendRam.Defaults.ContainsKey(kv.Key) || !(kv.Value >= 0 && kv.Value <= 1024)) ?? false)
             return ("hardware_invalid", "backend RAM overhead: llama-cpp, vllm or transformers, 0-1024 GB");
         return null;
@@ -82,6 +84,7 @@ public static class Constraints
             MinSpeedVsLessRamPercent = req?.MinSpeedVsLessRamPercent ?? def?.MinSpeedVsLessRamPercent,
             Concurrency = req?.Concurrency, ConcurrencyByUseCase = req?.ConcurrencyByUseCase ?? def?.ConcurrencyByUseCase,
             DefaultConcurrency = def?.Concurrency, BackendRamOverheadGb = req?.BackendRamOverheadGb ?? def?.BackendRamOverheadGb,
+            Proposals = req?.Proposals,
         };
 
     /// <summary>The parallel requests in force (ADR 0017): the request's; else the highest configured value of the selected
@@ -243,6 +246,7 @@ internal static class Loader
             Placement = Constraints.Mode(limits.Placement),
             Limits = new ResourceLimits(limits.GpuGb, limits.RamGb),
             Concurrency = Constraints.ConcurrencyFor(limits, state.Selected),
+            Proposals = limits.Proposals,
         };
         return new Loaded(input, Status(catalog), state, book, snapshot, configs, cloud, reachable) { Constraints = limits };
     }

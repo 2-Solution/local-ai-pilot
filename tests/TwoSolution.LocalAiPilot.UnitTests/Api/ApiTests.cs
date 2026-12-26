@@ -228,6 +228,41 @@ public sealed class ApiTests : IDisposable
     }
 
     [Fact]
+    public async Task TheProposalTakesTheProposalCount()
+    {
+        // a machine the plan is made for (96 GB GPU, 128 GB RAM, as the domain tests' Gpu tier) and a connected
+        // gallery with several candidates that all fit it, so the plan has alternatives to rank (ADR 0018)
+        app.Settings["HostActions:BaseUrl"] = "http://host-actions.test:8090";
+        app.Http.On("http://host-actions.test:8090/machine",
+            """{"gpus": [{"index": 0, "name": "", "mem_total_mb": 98304, "mem_used_mb": 0}], "ram_gb": 128, "ram_used_gb": 0}""");
+        app.Http.On("http://localai.test:8080/models/available",
+            """
+            [
+              {"name": "coder-32b-instruct", "description": "Dense 32B chat model, 18GB", "tags": ["instruction-tuned", "coding"], "size": "18GB"},
+              {"name": "moe-60b-a5b-instruct", "description": "MoE 60B-A5B, mixture-of-experts, reasoning, 34GB", "tags": ["instruction-tuned", "reasoning"], "size": "34GB"},
+              {"name": "dense-14b-instruct", "description": "Dense 14B chat model, 8GB", "tags": ["instruction-tuned"], "size": "8GB"}
+            ]
+            """);
+        app.Http.On("http://localai.test:8080/v1/models", """{"data": []}""");
+        var c = app.Authorized();
+        var p = JsonNode.Parse(await c.GetStringAsync("/api/v1/proposal?proposals=3", Ct))!;
+        p["plan"]!["notes"]!.AsArray().ShouldContain(n => n!.GetValue<string>() == "ranked_options");
+        var variants = p["plan"]!["variants"]!.AsArray();
+        variants.Count.ShouldBeGreaterThanOrEqualTo(2);
+        foreach (var v in variants)
+        {
+            v!["rank"]!.GetValue<int>().ShouldBeGreaterThan(0);
+            v["gap"]!.GetValue<double>().ShouldBeGreaterThanOrEqualTo(0);
+        }
+        variants.ShouldContain(v => v!["recommended"]!.GetValue<bool>() && v["rank"]!.GetValue<int>() == 1);
+        var bad = await c.GetAsync("/api/v1/proposal?proposals=0", Ct);
+        bad.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await bad.Content.ReadAsStringAsync(Ct)).ShouldContain("proposals_invalid");
+        (await c.GetAsync("/api/v1/proposal?proposals=11", Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await app.CreateClient().GetStringAsync("/openapi/v1.json", Ct)).ShouldContain("proposals_invalid");
+    }
+
+    [Fact]
     public async Task TheProposalTakesTheParallelRequests()
     {
         var c = app.Authorized();

@@ -181,6 +181,20 @@ public sealed class LargeFallbackTests
 public sealed class ModelRulesTests
 {
     static readonly string[] Tags = CodeTags;
+    /// <summary>Tags of the big MoE fallback fixtures: they fit programming (curated tags) and, with the chat tier of
+    /// their name, outrank the small coder on quality, so the ADR 0018 fallback quality rule keeps them. They are far
+    /// larger than the main model, so the main ranking's speed floor drops them (they spill to RAM) and only the
+    /// fallback path considers them.</summary>
+    static readonly string[] MoeTags = ["coding", "function-calling", "reasoning", "long-context"];
+    /// <summary>The two MoE fallbacks of the rating and probe tests: equal size (both spill, both stay out of the main
+    /// ranking), the `-instruct` one the stronger on quality (chat tier) and thus the first fallback, the `-agent` one
+    /// its successor when the first is excluded.</summary>
+    static GalleryModel[] FallbackGallery() =>
+    [
+        M("coder-14b", tags: Tags, size: "9GB"),
+        M("moe-300b-a5b-agent", tags: MoeTags, size: "165GB"),
+        M("moe-300b-a5b-instruct", tags: MoeTags, size: "165GB"),
+    ];
 
     [Fact]
     public void BadRatingExcludesOnlyForItsUseCaseSet()
@@ -195,10 +209,13 @@ public sealed class ModelRulesTests
     [Fact]
     public void BadFallbackRatingExcludesTheFallback()
     {
-        var g = new[] { M("coder-14b", tags: Tags, size: "9GB"), M("moe-130b-a5b-instruct", size: "75GB"), M("moe-110b-a5b-instruct", size: "65GB") };
-        (Plan(["programming"], g, [], Gpu).Fallback?.Name).ShouldBe("moe-130b-a5b-instruct");
-        var r = Ratings.Create("r1", "moe-130b-a5b-instruct", "fallback", "bad", ["programming"], "admin", "2026-12-25T00:00:00Z");
-        (Plan(["programming"], g, [], Gpu, ratings: [r]).Fallback?.Name).ShouldBe("moe-110b-a5b-instruct");
+        // the MoE fallbacks are tagged and large enough to outrank the small coder on quality (ADR 0018: a fallback
+        // that is not better on quality is dropped) and to stay out of the main ranking (the speed floor drops models
+        // that spill to RAM); the rating and the probe still decide which of the two serves as fallback
+        var g = FallbackGallery();
+        (Plan(["programming"], g, [], Gpu).Fallback?.Name).ShouldBe("moe-300b-a5b-instruct");
+        var r = Ratings.Create("r1", "moe-300b-a5b-instruct", "fallback", "bad", ["programming"], "admin", "2026-12-25T00:00:00Z");
+        (Plan(["programming"], g, [], Gpu, ratings: [r]).Fallback?.Name).ShouldBe("moe-300b-a5b-agent");
     }
 
     [Fact]
@@ -368,10 +385,10 @@ public sealed class ModelRulesTests
     [Fact]
     public void BrokenToolProbeExcludesTheFallback()
     {
-        var g = new[] { M("coder-14b", tags: Tags, size: "9GB"), M("moe-130b-a5b-instruct", size: "75GB"), M("moe-110b-a5b-instruct", size: "65GB") };
-        (Plan(["programming"], g, [], Gpu).Fallback?.Name).ShouldBe("moe-130b-a5b-instruct");
-        var p = Plan(["programming"], g, [], Gpu, probes: new Dictionary<string, string> { ["moe-130b-a5b-instruct"] = ToolProbe.Broken });
-        (p.Fallback?.Name).ShouldBe("moe-110b-a5b-instruct");
+        var g = FallbackGallery();
+        (Plan(["programming"], g, [], Gpu).Fallback?.Name).ShouldBe("moe-300b-a5b-instruct");
+        var p = Plan(["programming"], g, [], Gpu, probes: new Dictionary<string, string> { ["moe-300b-a5b-instruct"] = ToolProbe.Broken });
+        (p.Fallback?.Name).ShouldBe("moe-300b-a5b-agent");
         (ToolProbe.Judge(5, 5)).ShouldBe(ToolProbe.Ok);
         (ToolProbe.Judge(3, 5)).ShouldBe(ToolProbe.Flaky);
         (ToolProbe.Judge(2, 5)).ShouldBe(ToolProbe.Broken);
