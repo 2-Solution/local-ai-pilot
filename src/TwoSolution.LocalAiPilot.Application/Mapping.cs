@@ -94,7 +94,8 @@ internal static class Mapping
 
     public static VariantData ToData(Variant v) => new(v.Label, v.Recommended, v.Candidate.Name, v.Candidate.Strength,
         Math.Round(Variants.Quality(v.Candidate), 2), v.Candidate.TokS, v.Candidate.SizeGb, ToData(v.Candidate.Placement), v.Candidate.LoadContext,
-        v.Candidate.KvCache, [.. v.Tradeoffs.Select(ToData)]);
+        v.Candidate.KvCache, [.. v.Tradeoffs.Select(ToData)])
+    { Rank = v.Rank, Gap = v.Gap };
 
     public static PlacementData? ToData(Placement? p) => p is null ? null : new(p.GpuGb, p.RamGb) { RamOverheadGb = p.RamOverheadGb, RamOverheadSource = p.RamOverheadSource };
 

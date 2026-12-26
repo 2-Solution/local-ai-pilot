@@ -21,3 +21,4 @@ Context (including the existing software that was checked) · Decision · Conseq
 | [0014](0014-health-resilience-problem-details.md) | Health checks, resilience, Problem Details | accepted 2026-12-25 |
 | [0016](0016-memory-rules-and-variants.md) | Memory rules: fallback budget, RAM spill, tight memory, derivatives, close calls | accepted 2026-12-25 |
 | [0017](0017-throughput-under-parallel-requests.md) | Throughput under parallel requests (concurrency) | accepted 2026-12-25 |
+| [0018](0018-ranked-proposals.md) | Ranked proposals: count parameter, always-on speed/quality options, fallback quality rule | accepted 2026-12-26 |
