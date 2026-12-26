@@ -3,6 +3,8 @@
     <Project Path="src/TwoSolution.LocalAiPilot.Abstractions/TwoSolution.LocalAiPilot.Abstractions.csproj" />
     <Project Path="src/TwoSolution.LocalAiPilot.Application/TwoSolution.LocalAiPilot.Application.csproj" />
     <Project Path="src/TwoSolution.LocalAiPilot.Domain/TwoSolution.LocalAiPilot.Domain.csproj" />
+    <Project Path="src/TwoSolution.LocalAiPilot/TwoSolution.LocalAiPilot.csproj" />
+    <Project Path="src/TwoSolution.LocalAiPilot.Client/TwoSolution.LocalAiPilot.Client.csproj" />
     <Project Path="src/TwoSolution.LocalAiPilot.Host/TwoSolution.LocalAiPilot.Host.csproj" />
     <Project Path="src/TwoSolution.LocalAiPilot.Infrastructure/TwoSolution.LocalAiPilot.Infrastructure.csproj" />
   </Folder>

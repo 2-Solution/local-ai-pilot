@@ -1,0 +1,36 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ADR 0019: the typed client for the service's REST API - a NuGet package for applications that talk to a
+       running LocalAiPilot instead of composing the library. The contracts of Abstractions are the wire format;
+       the client never references the Host or the layers beyond Abstractions. -->
+  <PropertyGroup>
+    <AssemblyName>TwoSolution.LocalAiPilot.Client</AssemblyName>
+    <RootNamespace>TwoSolution.LocalAiPilot.Client</RootNamespace>
+    <PackageId>TwoSolution.LocalAiPilot.Client</PackageId>
+    <Description>Typed client for the LocalAiPilot service: proposals, selection, apply/revert/cancel, ratings, findings and status over its REST API (the contracts of TwoSolution.LocalAiPilot.Abstractions are the wire format).</Description>
+    <PackageTags>localai;llm;client;rest</PackageTags>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/2-Solution/local-ai-pilot</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- deterministic build and source link (ADR 0019) -->
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EnableSourceLink>true</EnableSourceLink>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.116" PrivateAssets="All" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../TwoSolution.LocalAiPilot.Abstractions/TwoSolution.LocalAiPilot.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" Visible="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TwoSolution.LocalAiPilot.UnitTests" />
+  </ItemGroup>
+</Project>

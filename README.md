@@ -552,6 +552,43 @@ something better exists; each finding becomes a suggested action there. A UI bui
 guide of its product — inside the AI Platform Center that is aipc's `docs/STYLE-GUIDE.md` (aipc ADR 0034).
 LocalAiPilot itself has no UI; if it ever gets one, it ships `docs/STYLE-GUIDE.md` first.
 
+## Library
+
+`TwoSolution.LocalAiPilot` (NuGet, ADR 0019) is the whole engine as a library: options, outbound HTTP with
+resilience handlers, adapters behind ports, use cases and the background loops. An application embeds it with one
+call - the same composition the service itself runs:
+
+```csharp
+services.AddLocalAiPilot(configuration);          // everything below the HTTP pipeline
+// then inject the use cases you need, e.g.:
+//   ProposeUseCase   - the proposal for the selected use cases
+//   ApplyUseCase     - download, load, switch (wakes SwitchLoop)
+//   StatusUseCase    - health plus the stored state
+```
+
+The package references Abstractions, Domain, Application and Infrastructure; the Host is not among them (an
+architecture test enforces it). Configuration is the service's own (`appsettings.json` plus the overlay folder);
+see [Configuration](#configuration).
+
+## Client
+
+`TwoSolution.LocalAiPilot.Client` (NuGet) is a typed HTTP client for a running service. It references only
+Abstractions - the contract records are the wire format (snake_case JSON) - and throws `LocalAiPilotApiException`
+with the HTTP status, the stable `error` code and the `message` for every non-success answer:
+
+```csharp
+using var client = new LocalAiPilotClient("https://pilot.example.org", apiKey);
+
+var proposal = await client.GetProposalAsync(new ConstraintsRequest("ram", ramGb: 8));
+await client.SelectUseCasesAsync(["legal", "programming"]);
+var pending  = await client.ApplyAsync(new ApplyRequest(ProposalId: proposal.ProposalId));
+```
+
+Methods: `GetUseCasesAsync`, `GetStateAsync`, `GetStatusAsync`, `SelectUseCasesAsync`, `GetProposalAsync`,
+`GetFindingsAsync`, `ApplyAsync`, `RevertAsync`, `CancelAsync`, `RateAsync`, `UnrateAsync`, `GetBenchmarksAsync`,
+`RefreshBenchmarksAsync`, `GetSourcesAsync`, `GetWeightsAsync`. A client can also be built over a caller-owned
+`HttpClient` (factory, resilience, diagnostics): `new LocalAiPilotClient(http, baseAddress, apiKey)`.
+
 ## Development
 
 ```sh

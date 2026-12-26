@@ -14,5 +14,7 @@
   <ItemGroup>
     <Using Include="Xunit" />
     <ProjectReference Include="../../src/TwoSolution.LocalAiPilot.Host/TwoSolution.LocalAiPilot.Host.csproj" />
+    <ProjectReference Include="../../src/TwoSolution.LocalAiPilot/TwoSolution.LocalAiPilot.csproj" />
+    <ProjectReference Include="../../src/TwoSolution.LocalAiPilot.Client/TwoSolution.LocalAiPilot.Client.csproj" />
   </ItemGroup>
 </Project>

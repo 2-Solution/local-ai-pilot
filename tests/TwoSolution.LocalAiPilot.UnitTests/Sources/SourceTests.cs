@@ -7,6 +7,7 @@ using TwoSolution.LocalAiPilot.Abstractions.Contracts;
 using TwoSolution.LocalAiPilot.Abstractions.Ports;
 using TwoSolution.LocalAiPilot.Abstractions.Protocol;
 using TwoSolution.LocalAiPilot.Application;
+using TwoSolution.LocalAiPilot;
 using TwoSolution.LocalAiPilot.Infrastructure;
 
 namespace TwoSolution.LocalAiPilot.Tests;
@@ -248,8 +249,8 @@ public sealed class SourceOptionsTests : IDisposable
             """);
         Environment.SetEnvironmentVariable("LAPTEST_Sources__epoch__Enabled", "false");
         var b = new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddJsonFile(appsettings).AddEnvironmentVariables("LAPTEST_");
-        Host.Program.AddOverlay(b);                        // as the host does: after the JSON files, before the variables
-        var o = Host.OptionsSetup.BindSources(b.Build());
+        LocalAiPilot.OverlayConfiguration.AddOverlay(b);                        // as the host does: after the JSON files, before the variables
+        var o = OptionsSetup.BindSources(b.Build());
         o.Items["epoch"].Enabled.ShouldBeFalse();          // the environment variable wins over appsettings
         o.Items["lmarena"].Enabled.ShouldBeTrue();
         o.Items["bfcl"].Enabled.ShouldBeFalse();           // from the overlay folder

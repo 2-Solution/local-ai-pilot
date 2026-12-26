@@ -1,4 +1,7 @@
-namespace TwoSolution.LocalAiPilot.Host;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration.Json;
+
+namespace TwoSolution.LocalAiPilot;
 
 /// <summary>The overlay folder: every *.json file in it (alphabetical order, a later file wins) is one more config
 /// layer above appsettings and below the environment variables. Sources is a dictionary keyed by id, so an overlay

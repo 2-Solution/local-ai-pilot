@@ -7,14 +7,12 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
-    <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1" />
     <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
     <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="10.3.1" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../TwoSolution.LocalAiPilot.Abstractions/TwoSolution.LocalAiPilot.Abstractions.csproj" />
-    <ProjectReference Include="../TwoSolution.LocalAiPilot.Application/TwoSolution.LocalAiPilot.Application.csproj" />
-    <ProjectReference Include="../TwoSolution.LocalAiPilot.Infrastructure/TwoSolution.LocalAiPilot.Infrastructure.csproj" />
+    <!-- ADR 0019: the library composes everything; the Host adds the HTTP pipeline -->
+    <ProjectReference Include="../TwoSolution.LocalAiPilot/TwoSolution.LocalAiPilot.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- the Source Protocol v1 spec, served under /spec -->

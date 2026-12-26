@@ -18,15 +18,19 @@ public sealed class LayerRules
     static readonly System.Reflection.Assembly ApplicationAsm = typeof(Application.PilotPorts).Assembly;
     static readonly System.Reflection.Assembly InfrastructureAsm = typeof(Infrastructure.Adapters).Assembly;
     static readonly System.Reflection.Assembly HostAsm = typeof(Host.Startup).Assembly;
+    static readonly System.Reflection.Assembly LibraryAsm = typeof(LocalAiPilot.LocalAiPilotServiceCollectionExtensions).Assembly;
+    static readonly System.Reflection.Assembly ClientAsm = typeof(Client.LocalAiPilotClient).Assembly;
 
     static readonly ArchitectureModel Arch = new ArchLoader()
-        .LoadAssemblies(DomainAsm, AbstractionsAsm, ApplicationAsm, InfrastructureAsm, HostAsm).Build();
+        .LoadAssemblies(DomainAsm, AbstractionsAsm, ApplicationAsm, InfrastructureAsm, LibraryAsm, ClientAsm, HostAsm).Build();
 
     static readonly IObjectProvider<IType> DomainLayer = Types().That().ResideInAssembly(DomainAsm).As("Domain");
     static readonly IObjectProvider<IType> AbstractionsLayer = Types().That().ResideInAssembly(AbstractionsAsm).As("Abstractions");
     static readonly IObjectProvider<IType> ApplicationLayer = Types().That().ResideInAssembly(ApplicationAsm).As("Application");
     static readonly IObjectProvider<IType> InfrastructureLayer = Types().That().ResideInAssembly(InfrastructureAsm).As("Infrastructure");
     static readonly IObjectProvider<IType> HostLayer = Types().That().ResideInAssembly(HostAsm).As("Host");
+    static readonly IObjectProvider<IType> LibraryLayer = Types().That().ResideInAssembly(LibraryAsm).As("Library");
+    static readonly IObjectProvider<IType> ClientLayer = Types().That().ResideInAssembly(ClientAsm).As("Client");
 
     /// <summary>Frameworks the inner layers must not touch: ASP.NET Core, configuration, DI, HTTP, files.</summary>
     static readonly IObjectProvider<IType> Frameworks = Types(true).That()
@@ -99,6 +103,19 @@ public sealed class LayerRules
         var startup = typeof(Host.Startup);
         startup.GetMethod("ConfigureServices").ShouldNotBeNull();
         startup.GetMethod("Configure").ShouldNotBeNull();
+    }
+
+    /// <summary>The library and the client (ADR 0019) never reference the Host: the library is the composition of
+    /// the layers, the client only speaks the REST API; both must stay usable without the service.</summary>
+    [Fact]
+    public void LibraryAndClientNeverReferenceTheHost()
+        => Types().That().Are(LibraryLayer).Or().Are(ClientLayer).Should().NotDependOnAny(HostLayer).Check(Arch);
+
+    [Fact]
+    public void TheLibraryAndClientRulesSelectRealTypes()
+    {
+        LibraryLayer.GetObjects(Arch).ShouldNotBeEmpty();
+        ClientLayer.GetObjects(Arch).ShouldNotBeEmpty();
     }
 
     /// <summary>The checker finds violations: the Host composes the Infrastructure, so the (deliberately wrong) rule
