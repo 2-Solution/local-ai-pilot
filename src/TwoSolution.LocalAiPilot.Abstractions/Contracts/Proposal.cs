@@ -39,11 +39,18 @@ public sealed record PlanData(CandidateData? Main, CandidateData? Fallback, IRea
     public IReadOnlyList<IReadOnlyDictionary<string, object?>> Filtered { get; init; } = [];
 }
 
-/// <summary>One choice of a close call: label (fastest, balanced, most_accurate, smallest), the recommendation flag, the
-/// numbers (score, quality without the speed factor, tok/s, size, placement, load settings) and the coded trade-offs
-/// against the recommendation. Applying a variant = POST /api/v1/apply with its `name` as main.</summary>
+/// <summary>One choice (ADR 0016, ADR 0018): label (fastest, balanced, most_accurate, smallest), the recommendation flag, the
+/// numbers (score, quality without the speed factor, tok/s, size, placement, load settings), the coded trade-offs
+/// against the recommendation, and `rank` (1 = the recommendation, then the alternatives best first) with `gap` (score
+/// points below the recommendation) so the caller can judge how illusory a low-ranked option is. A `proposals=2..10`
+/// query makes the plan carry ranked alternatives always, not only on a close call. Applying a variant = POST /api/v1/apply
+/// with its `name` as main.</summary>
 public sealed record VariantData(string Label, bool Recommended, string Name, double Score, double Quality, double? TokS, double? SizeGb,
-                                 PlacementData? Placement, int? Context, string KvCache, IReadOnlyList<IReadOnlyDictionary<string, object?>> Tradeoffs);
+                                 PlacementData? Placement, int? Context, string KvCache, IReadOnlyList<IReadOnlyDictionary<string, object?>> Tradeoffs)
+{
+    public int Rank { get; init; } = 1;
+    public double Gap { get; init; }
+}
 
 public sealed record MemoryRowData(string Memory, double CapacityGb, double UsableGb, double MainGb, double FallbackGb, double OtherGb, double FreeGb);
 

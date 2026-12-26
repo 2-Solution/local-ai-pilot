@@ -221,6 +221,24 @@ public sealed class ApiTests : IDisposable
     }
 
     [Fact]
+    public async Task TheProposalTakesTheProposalCount()
+    {
+        var c = app.Authorized();
+        var p = JsonNode.Parse(await c.GetStringAsync("/api/v1/proposal?proposals=3", Ct))!;
+        p["plan"]!["notes"]!.AsArray().ShouldContain(n => n!.GetValue<string>() == "ranked_options");
+        foreach (var v in p["plan"]!["variants"]!.AsArray())
+        {
+            v!["rank"]!.GetValue<int>().ShouldBeGreaterThan(0);
+            v["gap"]!.GetValue<double>().ShouldBeGreaterThanOrEqualTo(0);
+        }
+        var bad = await c.GetAsync("/api/v1/proposal?proposals=0", Ct);
+        bad.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await bad.Content.ReadAsStringAsync(Ct)).ShouldContain("proposals_invalid");
+        (await c.GetAsync("/api/v1/proposal?proposals=11", Ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await app.CreateClient().GetStringAsync("/openapi/v1.json", Ct)).ShouldContain("proposals_invalid");
+    }
+
+    [Fact]
     public async Task TheProposalTakesTheParallelRequests()
     {
         var c = app.Authorized();
