@@ -1,89 +1,31 @@
 using Serilog;
 using ILogger = Microsoft.Extensions.Logging.ILogger;
-using System.Reflection;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Options;
-using TwoSolution.LocalAiPilot.Abstractions.Contracts;
+using TwoSolution.LocalAiPilot;
 using TwoSolution.LocalAiPilot.Abstractions.Ports;
 using TwoSolution.LocalAiPilot.Application;
 using TwoSolution.LocalAiPilot.Infrastructure;
 
 namespace TwoSolution.LocalAiPilot.Host;
 
-/// <summary>An HTTP handler every outbound call uses instead of the network (tests register one; normally none).</summary>
-public sealed record OutboundHttp(HttpMessageHandler Handler);
-
-/// <summary>The composition root: options (validated at start, reloaded on change), adapters behind the ports, the use
-/// cases, the background loops; the HTTP pipeline with the Bearer check, the endpoints (which only call use cases), the
-/// OpenAPI documents and Swagger UI.</summary>
+/// <summary>The composition root: the library composes everything (`AddLocalAiPilot`, ADR 0019), the Host adds the
+/// HTTP pipeline - the Bearer check, the endpoints (which only call use cases), the OpenAPI documents, the health
+/// endpoints and Swagger UI.</summary>
 public sealed class Startup(IConfiguration configuration)
 {
-    public static string Version => typeof(Startup).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
+    public static string Version => LocalAiPilotServiceCollectionExtensions.Version;
 
     public void ConfigureServices(IServiceCollection services)
     {
-        OptionsSetup.AddAll(services, configuration);
+        services.AddLocalAiPilot(configuration);
         services.ConfigureHttpJsonOptions(o =>
         {
             o.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower;
             o.SerializerOptions.DictionaryKeyPolicy = null;
         });
-        Outbound.Add(services, configuration);
-        services.AddSingleton(sp =>
-        {
-            var inf = sp.GetRequiredService<IOptions<InferenceOptions>>().Value;
-            return Adapters.Inference(inf, sp.GetRequiredService<IOptions<ChainOptions>>().Value, Outbound.Handler(sp, Outbound.LocalAi),
-                                      sp.GetRequiredService<ILoggerFactory>().CreateLogger("TwoSolution.LocalAiPilot.Infrastructure.LocalAi"));
-        });
-        services.AddSingleton(sp =>
-        {
-            var inf = sp.GetRequiredService<IOptions<InferenceOptions>>().Value;
-            var sources = sp.GetRequiredService<Current<SourcesOptions>>();
-            var data = sp.GetRequiredService<IOptionsMonitor<DataOptions>>();
-            return Adapters.Sources(() => sources.Value, () => data.CurrentValue.Dir, sp.GetRequiredService<IInferenceSystem>(), inf,
-                                    sp.GetServices<ISourceConnectorFactory>(), Outbound.Handler(sp, Outbound.Sources));
-        });
-        services.AddSingleton(sp => Adapters.Store(sp.GetRequiredService<IOptions<DataOptions>>().Value, sp.GetRequiredService<IOptions<DatabaseOptions>>().Value,
-                                                   sp.GetRequiredService<ILoggerFactory>().CreateLogger("TwoSolution.LocalAiPilot.Infrastructure.Persistence")));
-        services.AddSingleton(sp => (IStoreHealth)sp.GetRequiredService<IStateStore>());
-        services.AddSingleton(sp =>
-        {
-            var host = sp.GetRequiredService<IOptions<HostActionsOptions>>().Value;
-            var api = sp.GetRequiredService<IOptions<ApiOptions>>().Value;
-            var weights = sp.GetRequiredService<Current<WeightsSettings>>();
-            var selection = sp.GetRequiredService<Current<SelectionOptions>>();
-            var resources = sp.GetRequiredService<Current<ResourcesOptions>>();
-            var hardware = sp.GetRequiredService<Current<HardwareOptions>>();
-            return new PilotPorts(sp.GetRequiredService<IInferenceSystem>(), Adapters.HostActions(host, api.Key, Outbound.Handler(sp, Outbound.HostActions)),
-                                  sp.GetRequiredService<IStateStore>(), sp.GetRequiredService<ISourceRegistry>(),
-                                  Adapters.Clock(), Adapters.Ids(), () => weights.Value,
-                                  () =>
-                                  {
-                                      var hw = hardware.Value;
-                                      return new ConstraintsRequest(selection.Value.Placement, resources.Value.GpuGb, resources.Value.RamGb, resources.Value.Gpus)
-                                      {
-                                          RamBwGbs = hw.RamBwGbs, RamMts = hw.RamMts, RamChannels = hw.RamChannels, CpuMaxRamBwGbs = hw.CpuMaxRamBwGbs,
-                                          RamReadEfficiency = hw.RamReadEfficiency, BackendRamOverheadGb = hw.BackendRamOverheadGb,
-                                          Concurrency = selection.Value.Concurrency, ConcurrencyByUseCase = selection.Value.ConcurrencyByUseCase,
-                                      };
-                                  });
-        });
-        services.AddSingleton(sp => new StatusUseCase(sp.GetRequiredService<PilotPorts>(), Version));
-        foreach (var t in new[]
-                 {
-                     typeof(ProposeUseCase), typeof(ListUseCasesUseCase), typeof(StateUseCase), typeof(ApplyUseCase), typeof(CancelUseCase),
-                     typeof(RateUseCase), typeof(ImportStateUseCase), typeof(SwitchRoundUseCase), typeof(ProbeUseCase),
-                     typeof(RefreshBenchmarksUseCase), typeof(CheckUseCase), typeof(ListSourcesUseCase), typeof(ServeSourceUseCase),
-                     typeof(ValidateSourceUseCase), typeof(WeightsUseCase),
-                 })
-            services.AddSingleton(t);
-        services.AddSingleton<SwitchSignal>();
-        services.AddHostedService<SwitchLoop>();
-        services.AddHostedService<RefreshLoop>();
-        services.AddHostedService<Health.StoreInitializer>();
         Health.Add(services);
         Problems.Add(services);
         OpenApiSetup.Add(services);
@@ -152,6 +94,6 @@ public sealed class Startup(IConfiguration configuration)
     public static bool Authorized(string header, string key)
     {
         if (key.Length == 0 || !header.StartsWith("Bearer ", StringComparison.Ordinal)) return false;
-        return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(header[7..].Trim()), Encoding.UTF8.GetBytes(key));
+        return System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(header[7..].Trim()), Encoding.UTF8.GetBytes(key));
     }
 }

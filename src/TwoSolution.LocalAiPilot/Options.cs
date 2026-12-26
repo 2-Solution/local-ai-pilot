@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TwoSolution.LocalAiPilot.Abstractions.Contracts;
 using TwoSolution.LocalAiPilot.Abstractions.Ports;
@@ -5,7 +8,7 @@ using TwoSolution.LocalAiPilot.Application;
 using TwoSolution.LocalAiPilot.Domain;
 using TwoSolution.LocalAiPilot.Infrastructure;
 
-namespace TwoSolution.LocalAiPilot.Host;
+namespace TwoSolution.LocalAiPilot;
 
 /// <summary>The API key (section `Api`, or env LOCAL_AI_PILOT_API_KEY): every /api and /sources route needs it as
 /// Bearer token. Never logged, never returned.</summary>

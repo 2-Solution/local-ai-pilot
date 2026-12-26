@@ -11,6 +11,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Shouldly;
+using TwoSolution.LocalAiPilot;
 using TwoSolution.LocalAiPilot.Host;
 
 namespace TwoSolution.LocalAiPilot.Tests;
@@ -47,7 +48,7 @@ public sealed class PilotFactory : WebApplicationFactory<Startup>
         }.Concat(Settings)));
         builder.ConfigureTestServices(s =>
         {
-            s.AddSingleton(new OutboundHttp(Http));
+            s.AddSingleton(new Outbound.OutboundHttp(Http));
             s.AddSingleton<Serilog.Core.ILogEventSink>(new MemorySink(Log));     // Serilog's ReadFrom.Services picks it up
             s.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter>(new BoomFilter());
         });
@@ -59,6 +60,9 @@ public sealed class PilotFactory : WebApplicationFactory<Startup>
         c.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Key);
         return c;
     }
+
+    /// <summary>The address of the in-memory server (the typed client of the ADR 0019 package talks to it).</summary>
+    public string ServerAddress => Server.BaseAddress.ToString();
 
     protected override void Dispose(bool disposing)
     {

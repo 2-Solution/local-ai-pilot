@@ -1,6 +1,8 @@
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using TwoSolution.LocalAiPilot.Application;
 
-namespace TwoSolution.LocalAiPilot.Host;
+namespace TwoSolution.LocalAiPilot;
 
 /// <summary>Wakes the switch loop at once after an apply.</summary>
 public sealed class SwitchSignal

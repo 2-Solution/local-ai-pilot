@@ -1,7 +1,9 @@
 using System.Net;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
 
-namespace TwoSolution.LocalAiPilot.Host;
+namespace TwoSolution.LocalAiPilot;
 
 /// <summary>The outbound HTTP clients (ADR 0014): LocalAI, the sources and the host actions each get the standard
 /// resilience handler of Microsoft.Extensions.Http.Resilience (retry with backoff for safe methods only, circuit
@@ -11,6 +13,9 @@ namespace TwoSolution.LocalAiPilot.Host;
 public static class Outbound
 {
     public const string LocalAi = "LocalAi", Sources = "Sources", HostActions = "HostActions";
+
+    /// <summary>An HTTP handler every outbound call uses instead of the network (tests register one; normally none).</summary>
+    public sealed record OutboundHttp(HttpMessageHandler Handler);
 
     public static void Add(IServiceCollection services, IConfiguration configuration)
     {

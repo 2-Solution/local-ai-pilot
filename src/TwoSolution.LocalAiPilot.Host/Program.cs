@@ -1,6 +1,5 @@
 using Serilog;
-using Microsoft.Extensions.Configuration.EnvironmentVariables;
-using Microsoft.Extensions.Configuration.Json;
+using TwoSolution.LocalAiPilot;
 
 namespace TwoSolution.LocalAiPilot.Host;
 
@@ -21,22 +20,9 @@ public static class Program
     /// (SourceSettings:OverlayDir, *.json) &lt; environment variables &lt; command line.</summary>
     public static IHostBuilder CreateHostBuilder(string[] args)
         => Microsoft.Extensions.Hosting.Host.CreateDefaultBuilder(args)
-            .ConfigureAppConfiguration((_, b) => AddOverlay(b))
+            .ConfigureAppConfiguration((_, b) => OverlayConfiguration.AddOverlay(b))
             .UseSerilog((ctx, services, log) => Logging.Configure(log, ctx.Configuration, ctx.HostingEnvironment.EnvironmentName, services))
             .ConfigureWebHostDefaults(w => w.UseStartup<Startup>());
-
-    /// <summary>Inserts the overlay folder after the last JSON file and before the environment variables.</summary>
-    public static void AddOverlay(IConfigurationBuilder b)
-    {
-        var dir = b.Build()["SourceSettings:OverlayDir"];
-        if (string.IsNullOrWhiteSpace(dir)) return;
-        var lastJson = -1;
-        for (var i = 0; i < b.Sources.Count; i++) if (b.Sources[i] is JsonConfigurationSource) lastJson = i;
-        var env = -1;
-        for (var i = lastJson + 1; i < b.Sources.Count; i++) if (b.Sources[i] is EnvironmentVariablesConfigurationSource) { env = i; break; }
-        var at = env >= 0 ? env : lastJson + 1;
-        b.Sources.Insert(Math.Clamp(at, 0, b.Sources.Count), new OverlayConfigurationSource(dir));
-    }
 
     static async Task<int> Probe(string path)
     {
