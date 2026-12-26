@@ -47,7 +47,8 @@ internal static class Health
         {
             try
             {
-                if (!await store.CanConnectAsync(ct)) return HealthCheckResult.Unhealthy($"{store.Provider}: not reachable");
+                // migrate (and import) first: the check must pass on a database that is up but not yet migrated,
+                // and the provider reports both "not reachable" and "migration failed" as an exception anyway
                 await store.InitializeAsync(ct);
                 return HealthCheckResult.Healthy($"{store.Provider}: migrated");
             }
@@ -97,7 +98,8 @@ internal static class Health
     }
 
     /// <summary>Migrates the database and imports the old files right at start (instead of on the first request);
-    /// a failure is logged and retried on first use.</summary>
+    /// a failure is logged and retried on first use. The Host's Startup registers it - the store migration is part
+    /// of the service's start-up, not of the library's composition root (ADR 0019).</summary>
     internal sealed class StoreInitializer(IStoreHealth store, ILogger<StoreInitializer> log) : IHostedService
     {
         public async Task StartAsync(CancellationToken ct)

@@ -24,9 +24,10 @@ public sealed class ClientTests : IDisposable
     public async Task TheProposalRoundTripCarriesTheConstraints()
     {
         using var c = Client();
+        // (placement, gpu_gb, ram_gb, gpus): 8 lands on the GPU budget
         var p = await c.GetProposalAsync(new ConstraintsRequest("ram", 8, null, null) { Concurrency = 4 }, Ct);
         p.Limits!.Placement.ShouldBe("ram");
-        p.Limits.RequestedRamGb.ShouldBe(8, "the query's ram_gb reaches the limits echo");
+        p.Limits.RequestedGpuGb.ShouldBe(8, "the query's gpu_gb reaches the limits echo");
         p.Plan.ShouldNotBeNull();
         p.ProposalId.ShouldNotBeNullOrWhiteSpace();
     }

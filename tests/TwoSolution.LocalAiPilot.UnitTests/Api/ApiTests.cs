@@ -31,6 +31,9 @@ public sealed class PilotFactory : WebApplicationFactory<Startup>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
+        // the test runs from the UnitTests output folder (the Host's content roots resolve against the working
+        // directory otherwise); the Host's content lands there next to appsettings.json, spec/ and assets/
+        builder.UseContentRoot(AppContext.BaseDirectory);
         builder.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Api:Key"] = Key,
