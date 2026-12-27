@@ -71,5 +71,7 @@ jobs:
           dotnet pack src/TwoSolution.LocalAiPilot/TwoSolution.LocalAiPilot.csproj -c Release -o artifacts
           dotnet pack src/TwoSolution.LocalAiPilot.Client/TwoSolution.LocalAiPilot.Client.csproj -c Release -o artifacts
       - name: Push (only with the NUGET_API_KEY secret)
-        if: ${{ secrets.NUGET_API_KEY != '' }}
+        if: env.NUGET_API_KEY != ''          # step-level `if` may not read `secrets` directly; the env makes it a value
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
         run: dotnet nuget push "artifacts/*.nupkg" --api-key ${{ secrets.NUGET_API_KEY }} --source https://api.nuget.org/v3/index.json --skip-duplicate
