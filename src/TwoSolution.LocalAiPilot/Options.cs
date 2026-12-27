@@ -116,6 +116,7 @@ internal static class OptionsSetup
         o ??= new SourcesOptions();
         config.GetSection("SourceSettings").Bind(o);
         config.GetSection("Sources").Bind(o.Items);
+        o.ApplyScalar(config.GetSection("SourceSettings")["AllowHttp"]);   // a plain scalar list value binds to nothing; add it
         return o;
     }
 
