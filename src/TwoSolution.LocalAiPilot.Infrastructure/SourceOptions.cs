@@ -34,7 +34,10 @@ public sealed class SourceRefOptions
 public sealed class SourcesOptions
 {
     public Dictionary<string, SourceRefOptions> Items { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Hosts that may be fetched over plain http (internal services); everything else needs https.</summary>
+    /// <summary>Hosts that may be fetched over plain http (internal services); everything else needs https. An
+    /// overlay or environment value written as one plain scalar ("AllowHttp": "host", SourceSettings__AllowHttp=host)
+    /// binds to an empty list (the binder does not split a scalar), so `ApplyScalar` adds it after the binding; on its
+    /// own 0.1.1 broke every http source that way.</summary>
     public List<string> AllowHttp { get; set; } = [];
     /// <summary>A folder of *.json files with a `Sources` list each, merged by Id (same Id overrides, Enabled:false
     /// disables, a new Id adds).</summary>
@@ -45,6 +48,13 @@ public sealed class SourcesOptions
 
     /// <summary>The ids of the enabled sources (for the start-up log).</summary>
     public IReadOnlyList<string> EnabledIds() => [.. Items.Where(x => x.Value.Enabled).Select(x => x.Key).Order(StringComparer.Ordinal)];
+
+    /// <summary>Adds a plain scalar `SourceSettings:AllowHttp` value the binder could not split into a list
+    /// (a single JSON string, an env variable or one overlay entry); the indexed form is left alone.</summary>
+    public void ApplyScalar(string? scalar)
+    {
+        if (!string.IsNullOrWhiteSpace(scalar) && !AllowHttp.Contains(scalar, StringComparer.OrdinalIgnoreCase)) AllowHttp.Add(scalar);
+    }
 
     static readonly Regex IdPattern = new("^[a-z0-9][a-z0-9_-]{0,47}$", RegexOptions.CultureInvariant);
 

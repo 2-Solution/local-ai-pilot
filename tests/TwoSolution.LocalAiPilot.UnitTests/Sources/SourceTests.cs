@@ -256,4 +256,41 @@ public sealed class SourceOptionsTests : IDisposable
         o.Items["acme"].Url.ShouldBe("https://sources.example.org/acme/");
         o.Items["acme"].Weight.ShouldBe(0.8);
     }
+
+    [Fact]
+    public void APlainScalarListValueBindsToTheListProperty()
+    {
+        // A list written as one scalar (env `SourceSettings__AllowHttp=aipc-center`, JSON "AllowHttp": "host", an
+        // overlay entry "AllowHttp": "host") must bind like the indexed form: the configuration binder does not
+        // split a scalar, so BindSources does it. A plain scalar list value silently bound to an empty list and
+        // broke validation of http sources on internal hosts (0.1.1).
+        var file = Path.Combine(kit.DataDir, "appsettings.json");
+        var overlay = Directory.CreateDirectory(Path.Combine(kit.DataDir, "sources.d")).FullName;
+        foreach (var (raw, expected) in new (string, string[])[]
+        {
+            (""""{"SourceSettings":{"AllowHttp":"aipc-center"}}"""", ["aipc-center"]),
+            (""""{"SourceSettings":{"AllowHttp":["aipc-center","other"]}}"""", ["aipc-center", "other"]),
+        })
+        {
+            File.WriteAllText(file, raw);
+            var o = Host.OptionsSetup.BindSources(new ConfigurationBuilder().AddJsonFile(file).Build());
+            o.AllowHttp.ShouldBe(expected);
+        }
+        File.WriteAllText(Path.Combine(overlay, "lab.json"), """{ "SourceSettings": { "AllowHttp": "overlay-host" } }""");
+        File.WriteAllText(file, $$"""{ "SourceSettings": { "OverlayDir": "{{overlay}}" } }""");
+        var ob = new ConfigurationBuilder().AddJsonFile(file).AddEnvironmentVariables();
+        Host.Program.AddOverlay(ob);                       // as the host does: the overlay folder sits between JSON and env
+        var oc = ob.Build();
+        Host.OptionsSetup.BindSources(oc).AllowHttp.ShouldBe(["overlay-host"]);
+
+        Environment.SetEnvironmentVariable("LAPTEST_SourcesSettings__AllowHttp", "env-host");
+        try
+        {
+            Host.OptionsSetup.BindSources(new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["SourceSettings:AllowHttp"] = "env-host" })
+                .AddEnvironmentVariables("LAPTEST_").Build())
+                .AllowHttp.ShouldBe(["env-host"]);           // the environment variable wins over an earlier layer
+        }
+        finally { Environment.SetEnvironmentVariable("LAPTEST_SourcesSettings__AllowHttp", null); }
+    }
 }
