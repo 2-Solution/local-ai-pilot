@@ -1,6 +1,6 @@
 # Title
 
-LocalAiPilot: open-source service that picks the best local LLM for your hardware + use case and explains why (LocalAI)
+LocalAI-Wizard: open-source service that picks the best local LLM for your hardware + use case and explains why (LocalAI)
 
 # Body
 
@@ -17,8 +17,8 @@ service for it (Apache-2.0, .NET 10).
 
 We ran it against the leaderboards on 180 hardware/use-case combinations and published the report, including the 10
 cases where we still disagree with the leaderboards and why:
-https://github.com/2-Solution/local-ai-pilot/blob/main/docs/evaluation/scenario-report.md
+https://github.com/2-Solution/localai-wizard/blob/main/docs/evaluation/scenario-report.md
 
-Repo: https://github.com/2-Solution/local-ai-pilot
+Repo: https://github.com/2-Solution/localai-wizard
 
 Happy to hear where its picks look wrong on your hardware.

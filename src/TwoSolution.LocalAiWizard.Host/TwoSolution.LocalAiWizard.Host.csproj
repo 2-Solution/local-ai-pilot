@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- ADR 0001: the composition root (Startup.cs), HTTP endpoints, OpenAPI/Swagger UI and the background loops; calls Application only -->
+  <PropertyGroup>
+    <AssemblyName>TwoSolution.LocalAiWizard.Host</AssemblyName>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <PackageReference Include="Serilog.AspNetCore" Version="10.0.0" />
+    <PackageReference Include="Swashbuckle.AspNetCore.SwaggerUI" Version="10.3.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- ADR 0019: the library composes everything; the Host adds the HTTP pipeline -->
+    <ProjectReference Include="../TwoSolution.LocalAiWizard/TwoSolution.LocalAiWizard.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the Source Protocol v1 spec, served under /spec -->
+    <Content Include="../../spec/**/*" LinkBase="spec" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- the project icon for the Swagger UI (favicon and top bar) -->
+    <Content Include="../../docs/assets/localai-wizard-icon.svg" Link="assets/localai-wizard-icon.svg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Update="appsettings.Weights.example.json" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TwoSolution.LocalAiWizard.UnitTests" />
+  </ItemGroup>
+</Project>

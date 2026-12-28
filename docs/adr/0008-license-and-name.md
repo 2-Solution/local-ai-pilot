@@ -1,6 +1,6 @@
 # 0008 Apache-2.0, NOTICE, the name LocalAiPilot
 
-Status: accepted 2026-12-25
+Status: accepted 2026-12-25; the name is replaced by [0020](0020-the-name-localai-wizard.md)
 
 ## Context
 

@@ -1,9 +1,9 @@
-# Generated from LocalAiPilot's /openapi/source-protocol.json (0.1.0); the JSON Schemas in spec/schemas are normative.
+# Generated from LocalAI-Wizard's /openapi/source-protocol.json (0.1.0); the JSON Schemas in spec/schemas are normative.
 openapi: 3.1.1
 info:
-  title: LocalAiPilot Source Protocol v1
-  description: 'LocalAiPilot Source Protocol v1. An external source serves these documents under its own base URL ({base}manifest,
-    {base}results, ...; a static source may add ''.json''); LocalAiPilot serves its built-in connectors in the same form under
+  title: LocalAI-Wizard Source Protocol v1
+  description: 'LocalAI-Wizard Source Protocol v1. An external source serves these documents under its own base URL ({base}manifest,
+    {base}results, ...; a static source may add ''.json''); LocalAI-Wizard serves its built-in connectors in the same form under
     /sources/{id}/. Results use the Every Eval Ever schema (spec/schemas/eee/eval.schema.json, MIT); the other documents use
     spec/schemas/*.schema.json. Human description: README ''Write your own source''.'
   version: '1'
@@ -775,7 +775,7 @@ components:
   securitySchemes:
     Bearer:
       type: http
-      description: The API key (Api:Key / LOCAL_AI_PILOT_API_KEY)
+      description: The API key (Api:Key / LOCALAI_WIZARD_API_KEY)
       scheme: bearer
 security:
 - Bearer: []

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- ADR 0001: the use cases; Domain and Abstractions only -->
+  <ItemGroup>
+    <ProjectReference Include="../TwoSolution.LocalAiWizard.Domain/TwoSolution.LocalAiWizard.Domain.csproj" />
+    <ProjectReference Include="../TwoSolution.LocalAiWizard.Abstractions/TwoSolution.LocalAiWizard.Abstractions.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TwoSolution.LocalAiWizard.UnitTests" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
+  </ItemGroup>
+</Project>

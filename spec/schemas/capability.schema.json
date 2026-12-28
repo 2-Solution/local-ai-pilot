@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/2-Solution/local-ai-pilot/spec/schemas/capability.schema.json",
-  "title": "LocalAiPilot Source Protocol v1 - capability",
+  "title": "LocalAI-Wizard Source Protocol v1 - capability",
   "description": "One item of GET {base}/capabilities (kind capability): has, absent or unknown per ability of a model.",
   "type": "object",
   "required": ["model", "capability", "value"],

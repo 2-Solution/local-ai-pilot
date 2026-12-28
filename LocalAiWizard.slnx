@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TwoSolution.LocalAiWizard.Abstractions/TwoSolution.LocalAiWizard.Abstractions.csproj" />
+    <Project Path="src/TwoSolution.LocalAiWizard.Application/TwoSolution.LocalAiWizard.Application.csproj" />
+    <Project Path="src/TwoSolution.LocalAiWizard.Domain/TwoSolution.LocalAiWizard.Domain.csproj" />
+    <Project Path="src/TwoSolution.LocalAiWizard/TwoSolution.LocalAiWizard.csproj" />
+    <Project Path="src/TwoSolution.LocalAiWizard.Client/TwoSolution.LocalAiWizard.Client.csproj" />
+    <Project Path="src/TwoSolution.LocalAiWizard.Host/TwoSolution.LocalAiWizard.Host.csproj" />
+    <Project Path="src/TwoSolution.LocalAiWizard.Infrastructure/TwoSolution.LocalAiWizard.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TwoSolution.LocalAiWizard.ArchitectureTests/TwoSolution.LocalAiWizard.ArchitectureTests.csproj" />
+    <Project Path="tests/TwoSolution.LocalAiWizard.UnitTests/TwoSolution.LocalAiWizard.UnitTests.csproj" />
+  </Folder>
+</Solution>
