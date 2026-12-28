@@ -161,7 +161,7 @@ docker run -d --name local-ai-pilot -p 8040:8040 -v local-ai-pilot:/data \
   -e LOCAL_AI_PILOT_API_KEY=change-me-to-a-long-random-key \
   -e Inference__BaseUrl=http://localai:8080 \
   -e Inference__ApiKey=your-localai-key \
-  ghcr.io/2-solution/local-ai-pilot:0.1.0
+  ghcr.io/2-solution/local-ai-pilot:0.2.1
 
 curl -s localhost:8040/health/ready
 curl -s -H "Authorization: Bearer change-me-to-a-long-random-key" -X POST localhost:8040/api/v1/benchmarks/refresh
