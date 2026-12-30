@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-label="How LocalAiPilot works">
-  <title>How LocalAiPilot works: sources in, an explained recommendation out, safe switch in LocalAI</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-label="How LocalAI-Wizard works">
+  <title>How LocalAI-Wizard works: sources in, an explained recommendation out, safe switch in LocalAI</title>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0E3A57"/><stop offset="1" stop-color="#06141F"/></linearGradient>
     <linearGradient id="core" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1C76AD"/><stop offset="1" stop-color="#0F4C73"/></linearGradient>
@@ -19,7 +19,7 @@
 
   <!-- column labels -->
   <text class="t k" x="40" y="52">SOURCES</text>
-  <text class="t k" x="455" y="52">LOCALAIPILOT</text>
+  <text class="t k" x="455" y="52">LOCALAI-WIZARD</text>
   <text class="t k" x="850" y="52">RESULT</text>
 
   <!-- sources -->
@@ -59,7 +59,7 @@
     <path d="M128 128 L190 66 L141 141 Z" fill="url(#orange)"/><path d="M128 128 L66 190 L115 115 Z" fill="#9CCBEA"/>
     <circle cx="128" cy="128" r="12" fill="#fff"/>
   </g>
-  <text class="t h" x="620" y="182" text-anchor="middle">LocalAiPilot</text>
+  <text class="t h" x="620" y="182" text-anchor="middle">LocalAI-Wizard</text>
   <g class="t" font-size="15">
     <g transform="translate(482 212)">
       <circle cx="10" cy="-5" r="10" fill="#FF3B00"/><text x="10" y="0" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">1</text>

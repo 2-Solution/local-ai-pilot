@@ -1,20 +1,20 @@
-<p align="center"><img src="docs/assets/local-ai-pilot-icon.svg" width="128" alt="LocalAiPilot icon"></p>
-<h1 align="center">LocalAiPilot</h1>
-<p align="center"><b>Pilots your local AI.</b> The right local model for every machine and use case — explained, with sources, switched safely.</p>
+<p align="center"><img src="docs/assets/localai-wizard-icon.svg" width="128" alt="LocalAI-Wizard icon"></p>
+<h1 align="center">LocalAI-Wizard</h1>
+<p align="center"><b>The wizard for your local AI.</b> The right local model for every machine and use case — explained, with sources, switched safely.</p>
 <!-- languages -->
 <p align="center"><b>English</b> · <a href="docs/i18n/README.de.md">Deutsch</a> · <a href="docs/i18n/README.es.md">Español</a> · <a href="docs/i18n/README.fr.md">Français</a> · <a href="docs/i18n/README.it.md">Italiano</a> · <a href="docs/i18n/README.pt-BR.md">Português (Brasil)</a> · <a href="docs/i18n/README.nl.md">Nederlands</a> · <a href="docs/i18n/README.pl.md">Polski</a> · <a href="docs/i18n/README.tr.md">Türkçe</a> · <a href="docs/i18n/README.ru.md">Русский</a> · <a href="docs/i18n/README.zh-CN.md">简体中文</a> · <a href="docs/i18n/README.ja.md">日本語</a> · <a href="docs/i18n/README.ko.md">한국어</a></p>
 <!-- /languages -->
 <p align="center">
-  <a href="https://github.com/2-Solution/local-ai-pilot/actions/workflows/ci.yml"><img src="https://github.com/2-Solution/local-ai-pilot/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://github.com/2-Solution/localai-wizard/actions/workflows/ci.yml"><img src="https://github.com/2-Solution/localai-wizard/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/.NET-10_LTS-512BD4.svg" alt=".NET 10 LTS">
   <a href="https://github.com/mudler/LocalAI"><img src="https://img.shields.io/badge/works_with-LocalAI-2ea44f.svg" alt="Works with LocalAI"></a>
 </p>
 <p align="center"><a href="https://www.2solution.de"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/2solution-logo-dark.svg"><img src="docs/assets/2solution-logo.svg" height="36" alt="2Solution GmbH"></picture></a><br><sub>A project by <a href="https://www.2solution.de">2Solution GmbH</a> · Works with LocalAI; not affiliated with the LocalAI project.</sub></p>
 
-LocalAiPilot is **LocalAI optimization** as a service: it finds the **best local LLM for your hardware** and for what
+LocalAI-Wizard is **LocalAI optimization** as a service: it finds the **best local LLM for your hardware** and for what
 you do, explains why, and switches to it safely. You pick your use cases (programming, legal, research, office,
-support, creative, data). LocalAiPilot reads what your self-hosted inference system can install (GGUF models for
+support, creative, data). LocalAI-Wizard reads what your self-hosted inference system can install (GGUF models for
 llama.cpp, vLLM, MLX, ...), checks what fits into your GPU and RAM — KV cache included — and runs fast enough, weighs
 independent benchmarks, the LocalAI gallery's own classification, your own run statistics and your ratings, and
 proposes a **main model** and a large **fallback model** (model selection and recommendation with sources). Every value
@@ -23,7 +23,7 @@ safely: download first, load, then switch, and back to the old setup if anything
 
 It has an HTTP API (with Swagger UI) and no user interface of its own.
 
-- [Why LocalAiPilot?](#why-localaipilot)
+- [Why LocalAI-Wizard?](#why-localai-wizard)
 - [How it works](#how-it-works)
 - [Quick start](#quick-start)
 - [API](#api)
@@ -41,12 +41,12 @@ It has an HTTP API (with Swagger UI) and no user interface of its own.
 - [Research behind the design](#research-behind-the-design) (and [prior art](#prior-art--acknowledgements))
 - [License](#license)
 
-<p align="center"><img src="docs/assets/how-it-works.svg" width="900" alt="How LocalAiPilot works: the catalog of the inference system, benchmark sources and LocalAI's own classification flow into LocalAiPilot; it checks memory and speed on this machine, scores the models per use case and proposes a main and a fallback model with sources; after approval it downloads, loads and switches them safely, with rollback."></p>
+<p align="center"><img src="docs/assets/how-it-works.svg" width="900" alt="How LocalAI-Wizard works: the catalog of the inference system, benchmark sources and LocalAI's own classification flow into LocalAI-Wizard; it checks memory and speed on this machine, scores the models per use case and proposes a main and a fallback model with sources; after approval it downloads, loads and switches them safely, with rollback."></p>
 
 <!-- why -->
-## Why LocalAiPilot?
+## Why LocalAI-Wizard?
 
-| | **LocalAiPilot** | [whichllm](https://github.com/Andyyyy64/whichllm) | [llmfit](https://github.com/AlexsJones/llmfit) | [localllm-advisor](https://github.com/localllm-advisor/localllm-advisor) | [llmrank](https://github.com/cholf5/llmrank) | [localmodel.run](https://localmodel.run) |
+| | **LocalAI-Wizard** | [whichllm](https://github.com/Andyyyy64/whichllm) | [llmfit](https://github.com/AlexsJones/llmfit) | [localllm-advisor](https://github.com/localllm-advisor/localllm-advisor) | [llmrank](https://github.com/cholf5/llmrank) | [localmodel.run](https://localmodel.run) |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
 | Hardware fit (memory, quantization) | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
 | Architecture-aware speed and KV cache (MoE, MLA, hybrid) | ✅ | ✅ | ✅ | 🔶 | ❌ | 🔶 |
@@ -65,7 +65,7 @@ It has an HTTP API (with Swagger UI) and no user interface of its own.
 | REST API with Swagger, as a service | ✅ | ❌ | 🔶 | 🔶 | ❌ | ❌ |
 | Configurable weights | ✅ | 🔶 | 🔶 | ❌ | ❌ | ❌ |
 
-<sub>✅ yes · 🔶 partly · ❌ no. Compared on 25.12.2026 from each project's public code and docs; these projects inspired parts of LocalAiPilot (see [Prior art](#prior-art--acknowledgements)) — corrections welcome via issue.</sub>
+<sub>✅ yes · 🔶 partly · ❌ no. Compared on 25.12.2026 from each project's public code and docs; these projects inspired parts of LocalAI-Wizard (see [Prior art](#prior-art--acknowledgements)) — corrections welcome via issue.</sub>
 <!-- /why -->
 
 ## How it works
@@ -74,7 +74,7 @@ It has an HTTP API (with Swagger UI) and no user interface of its own.
    +--------------------+        catalog, installed models,        +------------------------------+
    |  Inference system  | <--------  download / load / switch ---- |                              |
    |  (LocalAI)         | ---------  gallery: tags, sizes, files -> |                              |
-   +--------------------+                                          |         LocalAiPilot         |
+   +--------------------+                                          |        LocalAI-Wizard        |
                                                                    |                              |
    +--------------------+        Source Protocol v1                |  1 lineage   6 use-case score |
    |  Sources           | ---------  benchmarks (Every Eval Ever), | 2 hard filters 7 final score |
@@ -130,7 +130,7 @@ The proposal is computed in ten steps (details and every number in [ADR 0002](do
     their numbers and trade-offs; the recommendation stays marked, you pick one. A clear decision has no variants.
 
 **What LocalAI knows counts.** The LocalAI gallery tags its models (`coding`, `function-calling`, `long-context`,
-`reasoning`, ...). LocalAiPilot reads those tags as *curated* capability evidence and merges them with everything else
+`reasoning`, ...). LocalAI-Wizard reads those tags as *curated* capability evidence and merges them with everything else
 by trust: own measurements (tool probe) > independent benchmarks (e.g. BFCL shows tool calling) > LocalAI's tags and
 configs > the vendor's description > the model name. An ability nobody mentions is *unknown*, not absent: a small
 penalty, never an exclusion. When **only LocalAI** says a model suits a use case and no benchmark of that use case knows
@@ -157,11 +157,11 @@ proposal lists every value above with its source, link and date. If the gap were
 ## Quick start
 
 ```sh
-docker run -d --name local-ai-pilot -p 8040:8040 -v local-ai-pilot:/data \
-  -e LOCAL_AI_PILOT_API_KEY=change-me-to-a-long-random-key \
+docker run -d --name localai-wizard -p 8040:8040 -v localai-wizard:/data \
+  -e LOCALAI_WIZARD_API_KEY=change-me-to-a-long-random-key \
   -e Inference__BaseUrl=http://localai:8080 \
   -e Inference__ApiKey=your-localai-key \
-  ghcr.io/2-solution/local-ai-pilot:0.2.1
+  ghcr.io/2-solution/localai-wizard:0.3.0
 
 curl -s localhost:8040/health/ready
 curl -s -H "Authorization: Bearer change-me-to-a-long-random-key" -X POST localhost:8040/api/v1/benchmarks/refresh
@@ -171,13 +171,25 @@ curl -s -H "Authorization: Bearer change-me-to-a-long-random-key" localhost:8040
 Without `Inference__BaseUrl` the service still runs: it says "LocalAI gallery not connected", proposes from what it
 knows, and refuses to switch (503).
 
-From source: `dotnet run --project src/TwoSolution.LocalAiPilot.Host` (.NET 10 SDK), Swagger UI at
+### Coming from LocalAiPilot (up to 0.2.x)
+
+LocalAI-Wizard is the new name of LocalAiPilot ([ADR 0020](docs/adr/0020-the-name-localai-wizard.md)). Change the image to
+`ghcr.io/2-solution/localai-wizard` and **keep your data volume**; nothing is moved and the API is the same.
+
+- `LOCAL_AI_PILOT_API_KEY` still works; the log asks you to rename it to `LOCALAI_WIZARD_API_KEY`.
+- An existing `local-ai-pilot.db` stays in use under its name; only a new installation creates `localai-wizard.db`.
+- A health check that calls `TwoSolution.LocalAiPilot.Host.dll --probe` still works in the image.
+- Sources keep `"protocol": "localaipilot-source/1"`: the identifier and the schema `$id`s did not change.
+- To change yourself: log filters on `Application` (now `LocalAI-Wizard`), log levels set for the category
+  `TwoSolution.LocalAiPilot` (now `TwoSolution.LocalAiWizard`), and the namespaces if you build against the code.
+
+From source: `dotnet run --project src/TwoSolution.LocalAiWizard.Host` (.NET 10 SDK), Swagger UI at
 `http://localhost:5000/swagger`.
 
 ## API
 
 Every route under `/api/v1` (alias `/api`) and `/sources` needs `Authorization: Bearer <key>` (the key from
-`LOCAL_AI_PILOT_API_KEY` or `Api:Key`, at least 16 characters). `/health*`, `/swagger`, `/openapi/*.json` and
+`LOCALAI_WIZARD_API_KEY` or `Api:Key`, at least 16 characters). `/health*`, `/swagger`, `/openapi/*.json` and
 `/spec/*` are open. JSON uses `snake_case`. Every error is an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457)
 Problem Details answer (`application/problem+json`) with the stable code as `error`, the text as `message` and the
 request's `correlation_id`. The full, always current reference is the Swagger UI at **`/swagger`** (two
@@ -278,7 +290,7 @@ comes from its **origin** (independent, community, vendor, curated, own) and an 
 | `measurement` | speeds measured on named hardware | `measurements` |
 | `capability` | has / absent / unknown per ability, with origin and evidence | `capabilities` |
 
-<p align="center"><img src="docs/assets/sources-and-compatibility.svg" width="900" alt="The sources LocalAiPilot combines, grouped by kind and origin (catalog, benchmarks, metadata, mappings, capabilities, own measurements), and LocalAI as the inference server it runs with."></p>
+<p align="center"><img src="docs/assets/sources-and-compatibility.svg" width="900" alt="The sources LocalAI-Wizard combines, grouped by kind and origin (catalog, benchmarks, metadata, mappings, capabilities, own measurements), and LocalAI as the inference server it runs with."></p>
 
 Built-in sources (each can be switched off and pointed at another host):
 
@@ -344,7 +356,7 @@ The complete example is in [`examples/static-source`](examples/static-source). T
 `evaluation_name` (`LegalBench` → `legalbench`), so your values land in the use case that weighs that id (legal, by
 default). `evaluator_relationship: "first_party"` marks a vendor's own claim (weighed at most 40 %).
 
-1. **Host** the files so that `<base>/manifest.json` and `<base>/results.json` are reachable over https (LocalAiPilot
+1. **Host** the files so that `<base>/manifest.json` and `<base>/results.json` are reachable over https (LocalAI-Wizard
    asks for `<base>/manifest` first and falls back to `.json`).
 2. **Validate**:
    `curl -s -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"url":"https://example.org/legal-eval/"}' localhost:8040/api/v1/sources/validate`
@@ -365,14 +377,14 @@ The protocol: [`spec/source-protocol.openapi.yaml`](spec/source-protocol.openapi
 
 <img src="docs/assets/localai-mark.svg" width="48" align="left" alt="LocalAI logo" style="margin-right:12px">
 
-LocalAiPilot uses [LocalAI](https://github.com/mudler/LocalAI) as its inference server: the gallery
+LocalAI-Wizard uses [LocalAI](https://github.com/mudler/LocalAI) as its inference server: the gallery
 (`GET /models/available`) is the catalog, downloads run through `POST /models/apply` and `GET /models/jobs/{id}`, the
 installed models come from `GET /v1/models`, and the tool-call probe and warm-up use the OpenAI-compatible
 `POST /v1/chat/completions`. The provider is set with `Inference:Provider = "localai"` (the default); other inference
 systems can be plugged in by implementing `IInferenceSystem`.
 
 Not affiliated with the LocalAI project; LocalAI and its logo belong to their owners and are shown only to say what
-LocalAiPilot works with.
+LocalAI-Wizard works with.
 
 ## Configuration
 
@@ -401,8 +413,8 @@ The short `appsettings.json`:
   (`huggingface`: `api`, `lmarena`: `datasets`). `localai-gallery` reads your inference system unless it has a `Url`.
   Any other id is an external Source Protocol source and needs a `Url`. `Enabled: false` switches any source off.
 - **Optional settings** (defaults shown; every value in
-  [`appsettings.Weights.example.json`](src/TwoSolution.LocalAiPilot.Host/appsettings.Weights.example.json)):
-  `Api:Key` (or `LOCAL_AI_PILOT_API_KEY`, required, ≥ 16 characters) ·
+  [`appsettings.Weights.example.json`](src/TwoSolution.LocalAiWizard.Host/appsettings.Weights.example.json)):
+  `Api:Key` (or `LOCALAI_WIZARD_API_KEY`, required, ≥ 16 characters) ·
   `Inference:GalleryRefresh` 00:30:00, `TimeoutSeconds` 20, `WarmupTimeoutSeconds` 900, `CloudModels` "" (comma list
   of cloud models that are never candidates) ·
   `SourceSettings:OverlayDir` null, `AllowHttp` [] (hosts allowed over plain http), `TimeoutSeconds` 120, `MaxBytes`
@@ -425,8 +437,8 @@ The short `appsettings.json`:
 State, history, ratings, the pending switch, source snapshots, source status and the daily checks live in a database
 through Entity Framework Core ([ADR 0011](docs/adr/0011-persistence-ef-core.md)):
 
-- **SQLite** (default): `local-ai-pilot.db` in `Data:Dir`, nothing to set up.
-- **PostgreSQL**: `Database__Provider=postgres` and `Database__ConnectionStringFile=/run/secrets/local-ai-pilot-db`
+- **SQLite** (default): `localai-wizard.db` in `Data:Dir`, nothing to set up (an existing `local-ai-pilot.db` stays in use).
+- **PostgreSQL**: `Database__Provider=postgres` and `Database__ConnectionStringFile=/run/secrets/localai-wizard-db`
   (or `Database__ConnectionString`); snapshots and findings are stored as `jsonb`.
 
 Migrations run at start. The JSON files of earlier versions (`state.json`, `snapshot.json`, `metadata.json`,
@@ -443,7 +455,7 @@ Migrations run at start. The JSON files of earlier versions (`state.json`, `snap
   `HEALTHCHECK`), `/health/startup` for the database migration, `/health/ready` for readiness. Readiness is
   `Degraded` (still 200) while LocalAI is unreachable or no snapshot exists yet, and `Unhealthy` (503) only when the
   database fails. Answers never contain a connection string or a key. Without curl in the image a compose
-  healthcheck uses the binary itself: `dotnet TwoSolution.LocalAiPilot.Host.dll --probe /health/ready`.
+  healthcheck uses the binary itself: `dotnet TwoSolution.LocalAiWizard.Host.dll --probe /health/ready`.
 
 ## Logging
 
@@ -456,10 +468,10 @@ Levels and sinks come from the `Serilog` section, so environment variables are e
 
 ```bash
 Serilog__MinimumLevel__Default=Debug                               # everything, including each LocalAI call
-Serilog__MinimumLevel__Override__TwoSolution.LocalAiPilot=Debug    # only LocalAiPilot's own categories
+Serilog__MinimumLevel__Override__TwoSolution.LocalAiWizard=Debug    # only LocalAI-Wizard's own categories
 # a rolling file next to the console
 Serilog__WriteTo__1__Name=File
-Serilog__WriteTo__1__Args__path=/data/logs/local-ai-pilot-.log
+Serilog__WriteTo__1__Args__path=/data/logs/localai-wizard-.log
 Serilog__WriteTo__1__Args__rollingInterval=Day
 Serilog__WriteTo__1__Args__formatter="Serilog.Formatting.Compact.CompactJsonFormatter, Serilog.Formatting.Compact"
 ```
@@ -468,7 +480,7 @@ Serilog__WriteTo__1__Args__formatter="Serilog.Formatting.Compact.CompactJsonForm
 
 Every weight has a default in code and can be overridden in the `Weights` section (validated, reloaded without
 restart, shown by `GET /api/v1/settings/weights`, every default listed in
-[`appsettings.Weights.example.json`](src/TwoSolution.LocalAiPilot.Host/appsettings.Weights.example.json)):
+[`appsettings.Weights.example.json`](src/TwoSolution.LocalAiWizard.Host/appsettings.Weights.example.json)):
 
 - `Origins` — trust per origin: independent 1.0, community 0.7, vendor 0.4, own 1.0, curated 0 (curated sources only
   name and classify models). A source's own `Weight` can only lower it.
@@ -546,20 +558,20 @@ excerpts of Epoch AI, LMArena (CC BY 4.0) and BFCL (Apache-2.0) data.
 
 ## Used in the 2Solution AI Platform Center
 
-LocalAiPilot runs as an internal service of the 2Solution AI Platform Center (aipc): the center's use-case page shows
-the proposal with every signal, applies it on request, and asks LocalAiPilot once a day (`POST /api/v1/check`) whether
-something better exists; each finding becomes a suggested action there. A UI built on LocalAiPilot follows the style
+LocalAI-Wizard runs as an internal service of the 2Solution AI Platform Center (aipc): the center's use-case page shows
+the proposal with every signal, applies it on request, and asks LocalAI-Wizard once a day (`POST /api/v1/check`) whether
+something better exists; each finding becomes a suggested action there. A UI built on LocalAI-Wizard follows the style
 guide of its product — inside the AI Platform Center that is aipc's `docs/STYLE-GUIDE.md` (aipc ADR 0034).
-LocalAiPilot itself has no UI; if it ever gets one, it ships `docs/STYLE-GUIDE.md` first.
+LocalAI-Wizard itself has no UI; if it ever gets one, it ships `docs/STYLE-GUIDE.md` first.
 
 ## Library
 
-`TwoSolution.LocalAiPilot` (NuGet, ADR 0019) is the whole engine as a library: options, outbound HTTP with
+`TwoSolution.LocalAiWizard` (NuGet, ADR 0019) is the whole engine as a library: options, outbound HTTP with
 resilience handlers, adapters behind ports, use cases and the background loops. An application embeds it with one
 call - the same composition the service itself runs:
 
 ```csharp
-services.AddLocalAiPilot(configuration);          // everything below the HTTP pipeline
+services.AddLocalAiWizard(configuration);          // everything below the HTTP pipeline
 // then inject the use cases you need, e.g.:
 //   ProposeUseCase   - the proposal for the selected use cases
 //   ApplyUseCase     - download, load, switch (wakes SwitchLoop)
@@ -572,12 +584,12 @@ see [Configuration](#configuration).
 
 ## Client
 
-`TwoSolution.LocalAiPilot.Client` (NuGet) is a typed HTTP client for a running service. It references only
-Abstractions - the contract records are the wire format (snake_case JSON) - and throws `LocalAiPilotApiException`
+`TwoSolution.LocalAiWizard.Client` (NuGet) is a typed HTTP client for a running service. It references only
+Abstractions - the contract records are the wire format (snake_case JSON) - and throws `LocalAiWizardApiException`
 with the HTTP status, the stable `error` code and the `message` for every non-success answer:
 
 ```csharp
-using var client = new LocalAiPilotClient("https://pilot.example.org", apiKey);
+using var client = new LocalAiWizardClient("https://wizard.example.org", apiKey);
 
 var proposal = await client.GetProposalAsync(new ConstraintsRequest("ram", ramGb: 8));
 await client.SelectUseCasesAsync(["legal", "programming"]);
@@ -587,13 +599,13 @@ var pending  = await client.ApplyAsync(new ApplyRequest(ProposalId: proposal.Pro
 Methods: `GetUseCasesAsync`, `GetStateAsync`, `GetStatusAsync`, `SelectUseCasesAsync`, `GetProposalAsync`,
 `GetFindingsAsync`, `ApplyAsync`, `RevertAsync`, `CancelAsync`, `RateAsync`, `UnrateAsync`, `GetBenchmarksAsync`,
 `RefreshBenchmarksAsync`, `GetSourcesAsync`, `GetWeightsAsync`. A client can also be built over a caller-owned
-`HttpClient` (factory, resilience, diagnostics): `new LocalAiPilotClient(http, baseAddress, apiKey)`.
+`HttpClient` (factory, resilience, diagnostics): `new LocalAiWizardClient(http, baseAddress, apiKey)`.
 
 ## Development
 
 ```sh
-dotnet build LocalAiPilot.slnx
-dotnet test --solution LocalAiPilot.slnx       # unit, API, architecture and scenario tests
+dotnet build LocalAiWizard.slnx
+dotnet test --solution LocalAiWizard.slnx       # unit, API, architecture and scenario tests
 ```
 
 Five layers (Abstractions, Domain, Application, Infrastructure, Host) with a real `Startup.cs`; the layer rules are
@@ -603,11 +615,11 @@ in [`docs/adr`](docs/adr/0000-index.md). Rules for contributors and agents: [CLA
 How good the picks are: the scenario comparison against the leaderboards on 15 machine profiles × 12 use-case sets
 ([report](docs/evaluation/scenario-report.md), [rounds and accepted outliers](docs/evaluation/scenario-fixes.md)) and
 a comparison with other tools on the same profiles ([public subset](docs/evaluation/comparison-report.md): the
-scenarios where LocalAiPilot's pick is at least as good as whichllm's and llmfit's).
+scenarios where LocalAI-Wizard's pick is at least as good as whichllm's and llmfit's).
 
 ## Research behind the design
 
-The rules of LocalAiPilot follow published research on running and evaluating language models. Each entry links to the
+The rules of LocalAI-Wizard follow published research on running and evaluating language models. Each entry links to the
 source and names the design decision it supports. All links were checked on 25.12.2026.
 
 ### Speed: decoding is bound by memory bandwidth
@@ -670,11 +682,11 @@ source and names the design decision it supports. All links were checked on 25.1
 
 ### Related, deliberately out of scope
 - Ong et al., *RouteLLM: Learning to Route LLMs with Preference Data* (2024) – https://arxiv.org/abs/2406.18665
-  → per-request routing between models; LocalAiPilot chooses which models to install and keep, routing stays with the inference platform.
+  → per-request routing between models; LocalAI-Wizard chooses which models to install and keep, routing stays with the inference platform.
 
 ### Prior art & acknowledgements
 
-LocalAiPilot stands on other people's work. What we used or adopted, and what we only looked at:
+LocalAI-Wizard stands on other people's work. What we used or adopted, and what we only looked at:
 
 **Projects and ideas**
 
@@ -691,7 +703,7 @@ LocalAiPilot stands on other people's work. What we used or adopted, and what we
   per-use-case evaluation; considered, not built (own run statistics and ratings take its place).
 - [RouteLLM](https://github.com/lm-sys/RouteLLM), Not Diamond RoRF and
   [vLLM Semantic Router](https://github.com/vllm-project/semantic-router) — per-request routing; related, deliberately
-  out of scope (LocalAiPilot chooses which models run, not where one request goes).
+  out of scope (LocalAI-Wizard chooses which models run, not where one request goes).
 
 **Standards**
 

@@ -1,8 +1,8 @@
 name: CI
 
-# Build and test on every push and pull request; publish the image ghcr.io/2-solution/local-ai-pilot on a version tag
+# Build and test on every push and pull request; publish the image ghcr.io/2-solution/localai-wizard on a version tag
 # (v1.2.3 -> 1.2.3, 1.2, latest), on main with edge plus the version from src/.../Project.csproj (aipc#564 pins
-# ghcr.io/2-solution/local-ai-pilot:<version> and a version tag is often created after the fix it carries), and pack
+# ghcr.io/2-solution/localai-wizard:<version> and a version tag is often created after the fix it carries), and pack
 # the two NuGet packages (ADR 0019) on a version tag and push them to nuget.org when the NUGET_API_KEY secret exists
 # (without it the job only builds the packages).
 on:
@@ -24,9 +24,9 @@ jobs:
         with:
           global-json-file: global.json
       - name: Build
-        run: dotnet build LocalAiPilot.slnx -c Release
+        run: dotnet build LocalAiWizard.slnx -c Release
       - name: Unit, API, architecture and scenario tests
-        run: dotnet test --solution LocalAiPilot.slnx -c Release --no-build
+        run: dotnet test --solution LocalAiWizard.slnx -c Release --no-build
 
   image:
     needs: test
@@ -61,7 +61,7 @@ jobs:
           # while the registry does not have it; raise <Version> to publish the next one.
           publish=true
           if [ "$GITHUB_REF" = refs/heads/main ]; then
-            if out=$(docker buildx imagetools inspect "ghcr.io/2-solution/local-ai-pilot:$v" 2>&1); then
+            if out=$(docker buildx imagetools inspect "ghcr.io/2-solution/localai-wizard:$v" 2>&1); then
               publish=false; echo "$v is published already: this push publishes edge only"
             elif ! grep -qi "not found\|manifest unknown" <<<"$out"; then
               echo "Cannot tell whether $v is published: $out"; exit 1
@@ -71,7 +71,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/2-solution/local-ai-pilot
+          images: ghcr.io/2-solution/localai-wizard
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
@@ -96,8 +96,8 @@ jobs:
           global-json-file: global.json
       - name: Pack
         run: |
-          dotnet pack src/TwoSolution.LocalAiPilot/TwoSolution.LocalAiPilot.csproj -c Release -o artifacts
-          dotnet pack src/TwoSolution.LocalAiPilot.Client/TwoSolution.LocalAiPilot.Client.csproj -c Release -o artifacts
+          dotnet pack src/TwoSolution.LocalAiWizard/TwoSolution.LocalAiWizard.csproj -c Release -o artifacts
+          dotnet pack src/TwoSolution.LocalAiWizard.Client/TwoSolution.LocalAiWizard.Client.csproj -c Release -o artifacts
       - name: Push (only with the NUGET_API_KEY secret)
         if: env.NUGET_API_KEY != ''          # step-level `if` may not read `secrets` directly; the env makes it a value
         env:

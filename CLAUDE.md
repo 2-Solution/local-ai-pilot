@@ -1,22 +1,22 @@
-# LocalAiPilot - rules for agents
+# LocalAI-Wizard - rules for agents
 
-LocalAiPilot is a project by 2Solution GmbH: it recommends local AI models per use case and machine, explains why,
+LocalAI-Wizard is a project by 2Solution GmbH: it recommends local AI models per use case and machine, explains why,
 and switches them safely. Read `README.md` and `docs/adr/` before changing behaviour.
 
 ## Working rules
 
 - **Project language English**: code, identifiers, comments, docs, commit messages. Talk to the user in their language.
-- **Worktrees**: never work in the main checkout `~/github/local-ai-pilot`. Every agent and session works in its own
+- **Worktrees**: never work in the main checkout. Every agent and session works in its own
   plain git worktree inside the repo's `.git` folder:
-  `git -C ~/github/local-ai-pilot worktree add .git/wt/<name> -b <branch> origin/<base>`.
+  `git -C <main checkout> worktree add .git/wt/<name> -b <branch> origin/<base>`.
   No Claude Code worktree isolation, no second clone.
 - **LTS only**: .NET, base images and packages on the current LTS (today .NET 10).
 - **Secrets**: API keys (LocalAI, Artificial Analysis, the service's own key) come from configuration or secret files
   only; they are never logged and never returned by the API.
 - **Every decision gets an ADR in the same change**: `docs/adr/NNNN-title.md` (Status · Context incl. "Existing
   software" research · Decision · Consequences) plus a line in `docs/adr/0000-index.md`.
-- **No own UI.** A UI built on LocalAiPilot follows the style guide of its product; inside the 2Solution AI Platform
-  Center that is aipc's `docs/STYLE-GUIDE.md` (aipc ADR 0034). If LocalAiPilot ever gets its own UI, it must ship
+- **No own UI.** A UI built on LocalAI-Wizard follows the style guide of its product; inside the 2Solution AI Platform
+  Center that is aipc's `docs/STYLE-GUIDE.md` (aipc ADR 0034). If LocalAI-Wizard ever gets its own UI, it must ship
   `docs/STYLE-GUIDE.md` first.
 - Builds, images and releases run through the CI workflow (`.github/workflows/ci.yml`); locally `dotnet build` and
   `dotnet test` are fine.

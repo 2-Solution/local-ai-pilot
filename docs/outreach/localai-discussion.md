@@ -1,8 +1,8 @@
-# Show and tell: LocalAiPilot – picks the best model from the LocalAI gallery for your hardware and use case
+# Show and tell: LocalAI-Wizard – picks the best model from the LocalAI gallery for your hardware and use case
 
 Hi all,
 
-we built **LocalAiPilot** (Apache-2.0, .NET 10, self-hosted): a small service next to LocalAI that answers "which model
+we built **LocalAI-Wizard** (Apache-2.0, .NET 10, self-hosted): a small service next to LocalAI that answers "which model
 from the gallery should I run on *this* machine for *this* job?" — and switches to it safely.
 
 What it does:
@@ -16,7 +16,7 @@ What it does:
 - an HTTP API with Swagger UI, plus a findings endpoint for a daily "is there something better?" check.
 
 We tested it against the leaderboards on 180 scenarios (CPU 16 GB up to 96 GB GPUs, unified memory) and documented
-every remaining disagreement: <https://github.com/2-Solution/local-ai-pilot/blob/main/docs/evaluation/scenario-report.md>
+every remaining disagreement: <https://github.com/2-Solution/localai-wizard/blob/main/docs/evaluation/scenario-report.md>
 
-Repo: <https://github.com/2-Solution/local-ai-pilot> — not affiliated with the LocalAI project, just built on it.
+Repo: <https://github.com/2-Solution/localai-wizard> — not affiliated with the LocalAI project, just built on it.
 Feedback on the gallery integration is very welcome, especially on tags we could read better.

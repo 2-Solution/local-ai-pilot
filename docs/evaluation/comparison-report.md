@@ -4,9 +4,9 @@ Recorded: 2026-12-25T16:57:01Z · whichllm 0.6.11 · llmfit 1.1.27 · 15 machine
 
 Reference: the mean leaderboard percentile of a tool's top pick among every model that fits the machine by the reference's rule (weights × 1.15 within 90 % of the GPU plus 75 % of the RAM, ≥ 5 tok/s from the bandwidth), over the LocalAI catalog plus every model any tool proposed. Top 3 = at least the third-best reference value of that pool.
 
-This page lists only the scenarios where LocalAiPilot's pick is at least as good as every other tool's by the reference (and fits); the full comparison is kept privately for improving LocalAiPilot.
+This page lists only the scenarios where LocalAI-Wizard's pick is at least as good as every other tool's by the reference (and fits); the full comparison is kept privately for improving LocalAI-Wizard.
 
-| scenario | LocalAiPilot | whichllm | llmfit |
+| scenario | LocalAI-Wizard | whichllm | llmfit |
 |---|---|---|---|
 | cpu-32 / general | qwen4-35b-a3b-iq4-xs · ref 69, #1/18 · top 3 | Qwen/Qwen4-35B-A3B · ref 69 | kshitijthakkar/deepseek-v4-mini-1B-from-flash · no leaderboard value |
 | gpu-24 / general | qwen3.8-27b-q4-mtp · ref 81, #1/31 · top 3 | Qwen/Qwen4-35B-A3B · ref 69, #5/31 | sahilchachra/Qwythos-9B-Claude-Mythos-5-1M-NVFP4 · no leaderboard value |
